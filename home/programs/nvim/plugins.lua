@@ -581,15 +581,6 @@ local plugins = {
       -- that map would win over ours.
       autopairs.setup({ map_cr = false })
 
-      -- Only Ctrl-Y accepts a completion item. 'autocomplete' never selects
-      -- an item for you, so it takes the first one when nothing is selected.
-      vim.keymap.set("i", "<C-y>", function()
-        if vim.fn.pumvisible() == 1 and vim.fn.complete_info({ "selected" }).selected == -1 then
-          return "<C-n><C-y>"
-        end
-        return "<C-y>"
-      end, { expr = true, desc = "Accept the completion item" })
-
       -- Enter never accepts an item, so it can't pick one while you type.
       -- It closes the menu, keeping what you typed, and starts a new line,
       -- with autopairs' indent between brackets.
@@ -893,13 +884,17 @@ local plugins = {
       end, { noremap = true, silent = true })
       vim.keymap.set("i", "<C-Space>", vim.lsp.completion.get, { desc = "Ask the language server for completions" })
       -- <C-y> takes Copilot's suggestion first, as it did with Supermaven.
-      -- With none showing, it's the built-in <C-y>, which accepts the menu
-      -- item. Neovim can't accept one word of a suggestion, so <C-j> moves
-      -- to the next suggestion instead.
+      -- With none showing, it accepts the menu item, the only key that does.
+      -- 'autocomplete' never selects an item for you, so it takes the first
+      -- one when nothing is selected. Neovim can't accept one word of a
+      -- suggestion, so <C-j> moves to the next suggestion instead.
       vim.keymap.set("i", "<C-y>", function()
         if vim.lsp.inline_completion.get() then
           -- Close the menu too, or its next key would undo the suggestion.
           return vim.fn.pumvisible() == 1 and "<C-e>" or ""
+        end
+        if vim.fn.pumvisible() == 1 and vim.fn.complete_info({ "selected" }).selected == -1 then
+          return "<C-n><C-y>"
         end
         return "<C-y>"
       end, { expr = true, desc = "Accept the Copilot suggestion or the menu item" })
