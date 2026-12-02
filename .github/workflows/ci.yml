@@ -68,6 +68,13 @@ jobs:
           .#devShells.{x86_64-linux,aarch64-darwin}.default
           .#formatter.{x86_64-linux,aarch64-darwin}
           .#checks.aarch64-darwin.lint
+      # A package no home installs on a system (git-sim on the Mac) is in no
+      # config above, so only this sees it break there.
+      - name: Evaluate every package
+        run: >-
+          nix eval --json .#packages
+          --apply 'builtins.mapAttrs (_: builtins.mapAttrs (_: p: p.drvPath))'
+          > /dev/null
       - name: Make a key per system
         id: keys
         run: .github/scripts/plan-builds keys "$RUNNER_TEMP/derivations.json" >> "$GITHUB_OUTPUT"
