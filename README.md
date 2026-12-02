@@ -558,12 +558,12 @@ program's authors will ship one day. Each one is wrapped in
 switch prints a warning that names what to delete:
 
 ```nix
-# home/programs/cmux/package.nix
-pkgs.expiry.untilUpstreamHas cmux.version pkgs.unstable.cmux "Delete home/programs/cmux/package.nix …" cmux
+# home/programs/git-sim/package.nix
+pkgs.expiry.untilUpstreamHas git-sim.version pkgs.unstable.git-sim "Delete home/programs/git-sim/package.nix …" git-sim
 ```
 
 ```
-evaluation warning: dotfiles: cmux 0.65.2.2 is out. Delete home/programs/cmux/package.nix …
+evaluation warning: dotfiles: git-sim 0.4.0 is out. Delete home/programs/git-sim/package.nix …
 ```
 
 `expiresWhen` takes any condition, for a change with no version to wait for.
@@ -577,7 +577,6 @@ version and the hash in place:
 | Package | Command | Then, by hand |
 | ------- | ------- | ------------- |
 | git-sim | `nix-update --flake git-sim` | The skia-python wheels and git-dummy are pinned inside the file. |
-| cmux | `nix-update --flake cmux --version=<version>` | Nothing. Give the version yourself: its release feed has other tags too. |
 | projectionist | `nix-update --flake projectionist --version=branch=globs-ordering-global-config --src-only` | Regenerate `Cargo.lock` with `cargo generate-lockfile` in a checkout of the new commit. |
 | glocalsend | `nix-update --flake glocalsend --version=branch`, on a Linux machine | It has a second hash, for its dependencies. |
 | wiggle | Edit `rev` and `hash` in `config/overlays.nix`. | |

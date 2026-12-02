@@ -6,9 +6,8 @@
 {
   platforms = [ "darwin" ];
 
-  # cmux 0.65, built here while nixpkgs still has 0.64. See package.nix.
-  home.packages = [
-    (pkgs.callPackage ./package.nix { })
+  home.packages = with pkgs; [
+    unstable.cmux
   ];
 
   # Terminal settings come from ghostty's config; cmux.json holds cmux-owned
