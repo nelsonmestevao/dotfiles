@@ -44,7 +44,6 @@
       # Tools
       "awscli"
       "coreutils"
-      "curl"
       "ffmpeg"
       "gdal"
       "ghostscript"
