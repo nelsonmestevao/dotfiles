@@ -17,7 +17,7 @@ lib: rec {
 
   # The usual case: upstream's own package has reached `version`.
   #
-  #   pkgs.expiry.untilUpstreamHas cmux.version pkgs.unstable.cmux "Delete home/programs/cmux/package.nix." cmux
+  #   pkgs.expiry.untilUpstreamHas git-sim.version pkgs.unstable.git-sim "Delete home/programs/git-sim/package.nix." git-sim
   untilUpstreamHas =
     version: upstream: whatToDelete:
     expiresWhen (lib.versionAtLeast upstream.version version) "${lib.getName upstream} ${upstream.version} is out. ${whatToDelete}";
