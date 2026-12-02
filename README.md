@@ -671,7 +671,8 @@ run, like `bin/test -k hardware`. With no arguments it also runs the Herdr
 mods' own tests, the `*.test.mjs` files next to their code.
 
 CI runs in two steps. A quick job lints, runs `bin/test` and the `lib-tests`
-check, and reads through every config with `bin/check --list`. Then a build
+check, and reads through every config with `bin/check --list` and every
+package built here. Then a build
 job builds each system's home configs. A system whose home configs built
 before, unchanged, gets no build job, and the quick job's summary says
 "Already built". A weekly run builds everything anyway. [`.github/scripts/plan-builds`](.github/scripts/plan-builds)
