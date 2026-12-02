@@ -1,5 +1,5 @@
 theme = dark:"Night",light:"Day"
-font-family = "JetBrains Mono Nerd Font"
+font-family = "JetBrainsMono Nerd Font"
 font-size = 16
 
 shell-integration = zsh
