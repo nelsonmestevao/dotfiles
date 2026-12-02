@@ -16,6 +16,7 @@
   dotfiles.programs.wezterm.enable = false;
 
   # Editors & IDEs
+  dotfiles.programs.fonts.enable = enableFor [ "desktop" ];
   dotfiles.programs.nvim.enable = true;
   dotfiles.programs.vscode.enable = enableFor [ "desktop" ];
   dotfiles.programs.zed.enable = enableFor [ "desktop" ];
