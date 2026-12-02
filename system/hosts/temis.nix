@@ -9,12 +9,7 @@
   # ── Boot ─────────────────────────────────────────────────────────────
   boot.loader.grub.enable = true;
   boot.loader.grub.device = "/dev/sda";
-  boot.loader.grub.useOSProber = true;
   boot.loader.grub.configurationLimit = 10;
-
-  # ── Keyboard ─────────────────────────────────────────────────────────
-  services.xserver.xkb.layout = "us";
-  console.keyMap = "us";
 
   # ── Networking ───────────────────────────────────────────────────────
   dotfiles.modules.networking.enable = true;
