@@ -88,7 +88,6 @@ let
     pname = "git-sim";
     version = "0.4.0";
     pyproject = true;
-    __structuredAttrs = true;
 
     src = fetchFromGitHub {
       owner = "initialcommit-com";
