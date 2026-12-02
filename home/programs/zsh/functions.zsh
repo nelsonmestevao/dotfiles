@@ -93,9 +93,10 @@ function send-sms() {
     -d key=textbelt
 }
 
+# Runs the last command again with sudo, through zsh, so its pipes and
+# quotes still work.
 function please() {
-  local CMD=$(history -1 | tr -s ' ' | cut -d' ' -f2-)
-  sudo "$CMD"
+  sudo zsh -c "$(fc -ln -1)"
 }
 
 function weather() {
