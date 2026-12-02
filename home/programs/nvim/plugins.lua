@@ -736,22 +736,6 @@ local plugins = {
         end,
       })
 
-      -- Expert: the official Elixir language server (successor to lexical /
-      -- next-ls / elixir-ls). filetypes/root_dir are spelled out here so this
-      -- works even before nvim-lspconfig ships the expert base config.
-      vim.lsp.config("expert", {
-        cmd = { "expert", "--stdio" },
-        filetypes = { "elixir", "eelixir", "heex", "surface" },
-        root_dir = function(bufnr, on_dir)
-          -- Elixir workspaces may have multiple mix.exs files (umbrella apps).
-          -- Search upward for up to two and treat the higher one as the root.
-          local fname = vim.api.nvim_buf_get_name(bufnr)
-          local matches = vim.fs.find({ "mix.exs" }, { upward = true, limit = 2, path = fname })
-          local child_or_root_path, maybe_umbrella_path = unpack(matches)
-          on_dir(vim.fs.dirname(maybe_umbrella_path or child_or_root_path))
-        end,
-      })
-
       -- HLS keeps semantic tokens off unless asked. nvim requests them anyway,
       -- so turn them on: better highlighting, and no error in lsp.log for
       -- every Haskell file. HLS formats with ormolu unless a fourmolu.yaml
