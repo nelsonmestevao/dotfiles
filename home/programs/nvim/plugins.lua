@@ -324,6 +324,11 @@ local plugins = {
     "obsidian-nvim/obsidian.nvim",
     version = "*",
     ft = "markdown",
+    -- Only where the notes are. Without its workspace, it fails on every
+    -- Markdown file.
+    cond = function()
+      return vim.uv.fs_stat(vim.fn.expand("~/Notes")) ~= nil
+    end,
     -- Telescope is the picker. Load it first.
     dependencies = { "nvim-telescope/telescope.nvim" },
     config = function()
