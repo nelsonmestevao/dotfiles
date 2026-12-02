@@ -1,9 +1,13 @@
 {
+  config,
+  lib,
   pkgs,
   mkSymlink,
   ...
 }:
 {
+  options.openGL = lib.mkEnableOption "the OpenGL libraries in every session's LD_LIBRARY_PATH, for programs built with freeglut";
+
   home.packages = with pkgs; [
     ghc
     # haskell.compiler.ghc912
@@ -39,7 +43,9 @@
   # session, not by every shell, so it doesn't grow in nested shells. It has no empty entry when it was
   # unset, since that would make programs look for libraries in the current
   # folder.
-  home.sessionVariables.LD_LIBRARY_PATH = "${pkgs.freeglut}/lib:${pkgs.libGL}/lib\${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}";
+  # Only where it's on: on another distro, it would make the distro's own GL
+  # programs load Nix's libGL.
+  home.sessionVariables.LD_LIBRARY_PATH = lib.mkIf config.dotfiles.programs.haskell.openGL "${pkgs.freeglut}/lib:${pkgs.libGL}/lib\${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}";
 
   # ghcup's paths, when ghcup is installed. In the file every zsh reads, so
   # scripts and editors that build Haskell get them too.
