@@ -16,8 +16,8 @@ Options:
 On the machine it runs on, for the user who runs it, it checks:
 
   - what the system says it needs. A NixOS host lists that in
-    /etc/dotfiles/made-by-hand.json (see system/timers/): files, folders and
-    rclone remotes, like the Restic password file of the backups;
+    /etc/dotfiles/made-by-hand.json (see system/made-by-hand.nix): files,
+    folders and rclone remotes, like the Restic password file of the backups;
   - the key, or the program, that signs your commits, when git is set to
     sign;
   - ~/.zshenv.local, for tokens and settings of this machine. It is optional.
@@ -57,7 +57,7 @@ def optional(what, why):
 
 def needed_by_the_system():
     """What this host's system asks for by hand: {'files': [...],
-    'folders': [...], 'rcloneRemotes': [...]}. A host that asks for nothing
+    'folders': [...], 'rcloneRemotes': [...]}. A machine that isn't NixOS
     has no such file."""
     try:
         with open(NEEDS) as file:

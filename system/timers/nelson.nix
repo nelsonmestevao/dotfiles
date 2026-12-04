@@ -82,7 +82,7 @@ lib.mkMerge [
   # of a repository that is not this one. bin/doctor reads this list on the
   # machine and says what is missing.
   {
-    environment.etc."dotfiles/made-by-hand.json".text = builtins.toJSON {
+    dotfiles.madeByHand = {
       files =
         map (path: {
           inherit path;
