@@ -1,4 +1,5 @@
 {
+  config,
   pkgs,
   ...
 }:
@@ -20,6 +21,15 @@
     PasswordAuthentication = false;
     KbdInteractiveAuthentication = false;
   };
+  # That file is made by hand, and without it nobody gets in from another
+  # machine. bin/doctor says so when it is missing.
+  dotfiles.madeByHand.files = [
+    {
+      path = "${config.users.users.nelson.home}/.ssh/authorized_keys";
+      what = "The keys that may log in over SSH. temis takes no passwords.";
+      how = "Write in it the public key of each machine that may log in, one per line.";
+    }
+  ];
 
   networking.firewall.enable = false;
 

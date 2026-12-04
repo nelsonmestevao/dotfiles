@@ -373,14 +373,17 @@ one.
 
 ### What a switch can't make
 
-A few things are made by hand on each machine, because they are secrets: the
-Restic password file, the rclone remotes, the SSH key that signs your commits,
-and `~/.zshenv.local` for tokens. `bin/doctor` checks them on the machine it
-runs on and says what is missing and how to make it. It changes nothing.
+A few things are made by hand on each machine, because they are secrets or
+live outside this repo: the Restic password file, the rclone remotes, the
+checkout and the SSH key of the `backup-dbclient` timer, the keys that may log
+in to temis, the SSH key that signs your commits, and `~/.zshenv.local` for
+tokens. `bin/doctor` checks them on the machine it runs on and says what is
+missing and how to make it. It changes nothing.
 
-A NixOS config that needs such a thing says so in
-`/etc/dotfiles/made-by-hand.json`, which `bin/doctor` reads. The backup timers
-do, in `system/timers/`.
+A NixOS config that needs such a thing adds it to `dotfiles.madeByHand`
+(`system/made-by-hand.nix`), next to what needs it. The lists go to
+`/etc/dotfiles/made-by-hand.json`, which `bin/doctor` reads. The timers do, in
+`system/timers/`, and temis does for its SSH keys.
 
 ### Rolling back
 

@@ -12,6 +12,8 @@
     ./hosts/${hostname}.nix
     # Off unless the host turns it on for some of its users.
     ./timers
+    # The list of what this host needs made by hand, for bin/doctor.
+    ./made-by-hand.nix
   ];
 
   # ── Nix ─────────────────────────────────────────────────────────────────

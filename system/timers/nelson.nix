@@ -78,18 +78,32 @@ lib.mkMerge [
     ''
   )
 
-  # What these timers need that no switch can make, because it is a secret.
-  # bin/doctor reads this list on the machine and says what is missing.
+  # What these timers need that no switch can make: secrets, and a checkout
+  # of a repository that is not this one. bin/doctor reads this list on the
+  # machine and says what is missing.
   {
-    environment.etc."dotfiles/made-by-hand.json".text = builtins.toJSON {
+    dotfiles.madeByHand = {
       files =
-        map
-          (path: {
-            inherit path;
-            what = "The password of the Restic repositories.";
-            how = "Write the password in it, on one line, then run: chmod 600 ${path}";
-          })
-          (lib.unique (lib.mapAttrsToList (_: backup: backup.passwordFile) config.services.restic.backups));
+        map (path: {
+          inherit path;
+          what = "The password of the Restic repositories.";
+          how = "Write the password in it, on one line, then run: chmod 600 ${path}";
+        }) (lib.unique (lib.mapAttrsToList (_: backup: backup.passwordFile) config.services.restic.backups))
+        ++ [
+          {
+            path = "${home}/.ssh/id_ed25519";
+            what = "The SSH key that backup-dbclient pushes with.";
+            how = "Copy the key pair to ${home}/.ssh, then run: chmod 600 ${home}/.ssh/id_ed25519";
+          }
+        ];
+
+      folders = [
+        {
+          path = "${home}/.dbclient/query";
+          what = "The checkout of your saved queries, which backup-dbclient commits and pushes.";
+          how = "Clone the repository of your queries there.";
+        }
+      ];
 
       # The remote of each repository, and the one sync-books copies to.
       rcloneRemotes = lib.unique (
