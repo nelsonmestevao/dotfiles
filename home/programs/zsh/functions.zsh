@@ -40,7 +40,7 @@ function most_used_commands() {
 }
 
 function mark() {
-  file="$HOME/.markfile"
+  local file="$HOME/.markfile"
   [ -f $file ] || touch $file
   if grep "^$1=" $file >/dev/null; then
     sed -i -e "s:$1\=.*$:$1\=${PWD}:g" $file
@@ -52,9 +52,14 @@ function mark() {
 }
 
 function goto() {
-  file="$HOME/.markfile"
+  local file="$HOME/.markfile"
   if [ $# -eq 1 ]; then
-    dest=$(grep "^$1=" $file | cut -d= -f2)
+    local dest=$(grep -s "^$1=" $file | cut -d= -f2)
+    # A bare `cd` would go home, as if the mark were there.
+    if [ -z "$dest" ]; then
+      echo "no mark named $1"
+      return 1
+    fi
     cd $dest
   else
     echo "no mark specified"
