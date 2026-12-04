@@ -113,8 +113,11 @@ function show_ip() {
   fi
 }
 
+# Prints "latitude:longitude", guessed from this machine's public address.
+# BeaconDB answers the way Mozilla's location service did until it shut down.
 function get_location_gps() {
-  curl -s "https://location.services.mozilla.com/v1/geolocate?key=geoclue" | awk 'OFS=":" {print $3,$5}' | tr -d ',}'
+  curl -s -A get_location_gps -H 'Content-Type: application/json' -d '{}' \
+    https://api.beacondb.net/v1/geolocate | jq -r '.location | "\(.lat):\(.lng)"'
 }
 
 function bwu(){
