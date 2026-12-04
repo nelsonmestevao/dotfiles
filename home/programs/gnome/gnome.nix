@@ -10,19 +10,21 @@ let
   # Where dconf keeps the shortcut called `name`.
   shortcutPath = name: "org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/${name}";
 
-  # The original files from Unsplash, at full size. The bare
-  # images.unsplash.com link with no query serves the upload as it is.
+  # The photos from Unsplash, at full size. The bare images.unsplash.com
+  # link with no query serves the whole photo, but its CDN encodes it again
+  # now and then, so the bytes and these hashes can change while the picture
+  # stays the same.
   # Desktop: https://unsplash.com/photos/3zVJxLelo_M by Christoph Richter.
   desktop = pkgs.fetchurl {
     name = "desktop.jpg";
     url = "https://images.unsplash.com/photo-1533759233673-2d30c9bc1e93";
-    hash = "sha256-od5qvY30kycb01ru40k2Uv2k46aNcUd4XtBbMP0or/A=";
+    hash = "sha256-+NzNOkXiP7W6zMCagmx+uAS1wqcT0fg7Pk0iLMAZ7pk=";
   };
   # Lock screen: https://unsplash.com/photos/v6V-hfxjboI by Xuan Nguyen.
   lockscreen = pkgs.fetchurl {
     name = "lockscreen.jpg";
     url = "https://images.unsplash.com/photo-1530027644375-9c83053d392e";
-    hash = "sha256-m45urB0Gb7hfhIOt0qW40VTM3/jym9l5Lc0IdF8K66E=";
+    hash = "sha256-EnSKQQa/FBRzfzmHS+/A+hAnFT57QqY4E1v5fw1nnyU=";
   };
 in
 with lib.hm.gvariant;
