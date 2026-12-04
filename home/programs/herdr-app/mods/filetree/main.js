@@ -6,7 +6,7 @@
 // layout's pane frame, fonts from settings().
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle, TextView } from "gpui-base";
-import ICONS from "./icons.js"; // copied from the file-icons mod (mods cannot import across folders)
+import ICONS from "./icons.js";
 import { spaces, panes, agents, focused, exec, readTextFile, watchFolder, theme, settings, window, layout, home, appHome, props, run, notify, openOverlay, closeOverlay, shared, setShared } from "herdr";
 
 const NAME = "filetree";
@@ -115,11 +115,11 @@ function ago(ms) {
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
   return s < 10 ? "now" : s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`;
 }
-// File and folder icons: Material Icon Theme, from the file-icons mod (icons.js copied here,
-// the SVGs read from its icons/ folder), matched the way VS Code does. Names are compared in lower case; a
+// File and folder icons: Material Icon Theme (icons.js here, the SVGs in icons/, which Nix
+// fills in), matched the way VS Code does. Names are compared in lower case; a
 // path rule (".github/workflows") beats a name, a name beats an extension, the longest
 // extension wins ("spec.ts" over "ts"). Light themes check the light table first.
-const ICON_DIR = "mods/file-icons/icons";
+const ICON_DIR = "mods/filetree/icons";
 const bare = (name) => name.replace(/^__(.+)__$/, "$1").replace(/^[._-]/, "");
 const opened = (id) => (id.endsWith("_light") ? `${id.slice(0, -6)}-open_light` : `${id}-open`);
 const lookup = (table, key, dark) => (dark ? undefined : ICONS.light[table][key]) ?? ICONS[table][key];

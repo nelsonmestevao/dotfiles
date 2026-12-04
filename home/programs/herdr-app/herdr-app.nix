@@ -17,10 +17,10 @@ let
   mods = lib.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./mods));
   layouts = lib.attrNames (builtins.readDir ./layouts);
 
-  # The Material Icon Theme's icons (MIT), which the filetree and file-icons
-  # mods show. The repo doesn't track these 1,256 files. Nix fetches them, and
-  # the activation script below copies them in. The icons.js in both mods was
-  # made from this version, so move them together.
+  # The Material Icon Theme's icons (MIT), which the filetree mod shows. The
+  # repo doesn't track these 1,256 files. Nix fetches them, and the activation
+  # script below copies them in. The mod's icons.js was made from this
+  # version, so move them together.
   #
   # Upstream calls a recoloured copy `<name>.clone.svg`, and icons.js knows it
   # as `<name>.svg`.
@@ -77,10 +77,10 @@ in
     for m in "''${mods[@]}"; do
       [[ -L $dst/$m ]] && run rm "$dst/$m"
       run mkdir -p "$dst/$m"
-      # file-icons gets its icons/ folder from Nix, after this loop, so
+      # filetree gets its icons/ folder from Nix, after this loop, so
       # --delete must leave that folder alone.
       keep=()
-      [[ $m == file-icons ]] && keep=(--exclude /icons)
+      [[ $m == filetree ]] && keep=(--exclude /icons)
       # --delete drops files gone from the repo; excluded files (what Herdr
       # writes into each mod, downloads, the marker) are kept.
       run ${lib.getExe pkgs.rsync} -rt --delete --no-links \
@@ -91,9 +91,9 @@ in
 
     # The icons come from the Nix store, where nothing is writable, so the
     # copies are made writable: the next switch can then replace them.
-    if [[ -d $dst/file-icons ]]; then
+    if [[ -d $dst/filetree ]]; then
       run ${lib.getExe pkgs.rsync} -rt --delete --chmod=u+w \
-        ${materialIcons}/ "$dst/file-icons/icons/"
+        ${materialIcons}/ "$dst/filetree/icons/"
     fi
   '';
 }
