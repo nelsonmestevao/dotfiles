@@ -103,8 +103,14 @@ function weather() {
   curl 'wttr.in/~'${1:-Braga}'+'$2'?'${3:-0}
 }
 
+# Prints this machine's address on the local network: the one it reaches the
+# internet from.
 function show_ip() {
-  ifconfig wlp3s0 | awk '$1 == "inet" {print $2}'
+  if [[ "$OSTYPE" == darwin* ]]; then
+    ipconfig getifaddr "$(route -n get default | awk '/interface:/ {print $2}')"
+  else
+    ip -4 route get 1.1.1.1 | sed -n 's/.* src \([^ ]*\).*/\1/p'
+  fi
 }
 
 function get_location_gps() {
