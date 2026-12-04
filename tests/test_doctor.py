@@ -62,10 +62,13 @@ class DoctorTests(unittest.TestCase):
                               env=dict(self.env, REMOTES=remotes), stdin=subprocess.DEVNULL,
                               text=True, capture_output=True)
 
-    def system_needs(self, files=(), remotes=()):
+    def system_needs(self, files=(), folders=(), remotes=()):
+        def entries(names):
+            return [{'path': str(self.home / name), 'what': 'A secret.', 'how': f'Make {name} by hand.'}
+                    for name in names]
         self.needs.write_text(json.dumps({
-            'files': [{'path': str(self.home / name), 'what': 'A secret.', 'how': f'Make {name} by hand.'}
-                      for name in files],
+            'files': entries(files),
+            'folders': entries(folders),
             'rcloneRemotes': list(remotes),
         }))
 
@@ -87,6 +90,23 @@ class DoctorTests(unittest.TestCase):
         self.assertIn('Make restic.pw by hand.', result.stdout)
         self.assertIn('1 missing', result.stderr)
 
+    def test_a_missing_folder_is_named_with_how_to_make_it(self):
+        self.system_needs(folders=['queries'])
+        result = self.doctor()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(f'{self.home}/queries is missing. A secret.', result.stdout)
+        self.assertIn('Make queries by hand.', result.stdout)
+
+        # A file of that name is not the folder.
+        (self.home / 'queries').write_text('')
+        self.assertEqual(self.doctor().returncode, 1)
+
+        (self.home / 'queries').unlink()
+        (self.home / 'queries').mkdir()
+        result = self.doctor()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f'{self.home}/queries: A secret.', result.stdout)
+
     def test_a_missing_remote_is_named(self):
         self.system_needs(remotes=['mega', 'gdrive'])
         result = self.doctor(remotes='mega')
@@ -106,10 +126,10 @@ class DoctorTests(unittest.TestCase):
         self.assertNotIn('!', result.stdout)
 
     def test_every_missing_thing_is_counted(self):
-        self.system_needs(files=['restic.pw', 'other.pw'], remotes=['mega'])
+        self.system_needs(files=['restic.pw', 'other.pw'], folders=['queries'], remotes=['mega'])
         result = self.doctor()
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn('3 missing', result.stderr)
+        self.assertIn('4 missing', result.stderr)
 
     def test_a_signing_key_given_as_a_path_must_exist(self):
         self.git_config('[user]\n\tsigningkey = ~/.ssh/id_ed25519.pub\n')
