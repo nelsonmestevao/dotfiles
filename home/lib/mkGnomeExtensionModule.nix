@@ -23,8 +23,6 @@ import ../../lib/takesArgsOf.nix body (
       reserved = [ "package" ];
     } result;
     package = result.package or pkgs.gnomeExtensions.${name};
-
-    uuid = package.extensionUuid;
   in
   {
     _file = file;
@@ -36,13 +34,7 @@ import ../../lib/takesArgsOf.nix body (
         (config.dotfiles.programs.gnome.enable && config.dotfiles.programs.gnome.extensions.${name}.enable)
         (
           lib.mkMerge [
-            {
-              home.packages = [ package ];
-              dotfiles.programs.gnome.enabledExtensions = [ uuid ];
-              dotfiles.programs.gnome.extensionSchemaDirs = [
-                "${package}/share/gnome-shell/extensions/${uuid}/schemas"
-              ];
-            }
+            { programs.gnome-shell.extensions = [ { inherit package; } ]; }
             module.config
           ]
         );
