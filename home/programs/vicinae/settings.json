@@ -1,0 +1,25 @@
+{
+  "theme": {
+    "light": {
+      "name": "vicinae-light",
+      "icon_theme": "default"
+    },
+    "dark": {
+      "name": "vicinae-dark",
+      "icon_theme": "default"
+    }
+  },
+  "keybinding": "emacs",
+  "keybinds": {
+    "toggle-action-panel": "control+L"
+  },
+  "launcher_window": {
+    "opacity": 0.98
+  },
+  "favorites": [
+    "applications:slack",
+    "applications:spotify",
+    "applications:zen",
+    "clipboard:history"
+  ]
+}

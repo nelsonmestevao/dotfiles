@@ -1,6 +1,7 @@
 {
   config,
   pkgs,
+  mkSymlink,
   ...
 }:
 {
@@ -26,32 +27,13 @@
         USE_LAYER_SHELL = 1;
       };
     };
-    settings = {
-      theme = {
-        light = {
-          name = "vicinae-light";
-          icon_theme = "default";
-        };
-        dark = {
-          name = "vicinae-dark";
-          icon_theme = "default";
-        };
-      };
-      keybinding = "emacs";
-      keybinds = {
-        toggle-action-panel = "control+L";
-      };
-      launcher_window = {
-        opacity = 0.98;
-      };
-      favorites = [
-        "applications:slack"
-        "applications:spotify"
-        "applications:zen"
-        "clipboard:history"
-      ];
-    };
+    # The settings are in settings.json, next to this file. vicinae reads
+    # them on top of its own, so its settings window still works, and an
+    # edit there needs a restart of vicinae, not a rebuild.
+    settingOverrides = [ "${config.xdg.configHome}/vicinae/dotfiles.json" ];
   };
+
+  xdg.configFile."vicinae/dotfiles.json" = mkSymlink ./settings.json;
 
   # ── GNOME Integration ────────────────────────────────────────────────
   # Both only do something where GNOME is on.
