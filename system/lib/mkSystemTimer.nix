@@ -7,16 +7,9 @@
 # of its own name, to start it by hand, see its status or read its logs.
 { pkgs, username }:
 name: onCalendar: tools: scriptCmd: {
-  systemd.timers.${name} = {
-    wantedBy = [ "timers.target" ];
-    timerConfig = {
-      Unit = "${name}.service";
-      OnCalendar = onCalendar;
-      Persistent = true;
-    };
-  };
-
   systemd.services.${name} = {
+    # NixOS makes a timer of the same name from this.
+    startAt = onCalendar;
     path = tools;
     script = scriptCmd;
     # Tell the user on the desktop when it fails (see ../timers/default.nix).
@@ -26,6 +19,9 @@ name: onCalendar: tools: scriptCmd: {
       User = username;
     };
   };
+
+  # A run the machine slept through happens when it wakes.
+  systemd.timers.${name}.timerConfig.Persistent = true;
 
   environment.systemPackages = [
     (pkgs.writeShellScriptBin name ''
