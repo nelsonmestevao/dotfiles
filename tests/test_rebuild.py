@@ -35,11 +35,14 @@ SYSTEM = f'nixosConfigurations.{HOST}'
 
 # Records `nh <args>` and NIX_CONFIG. It fails when its first argument is in
 # $FAIL (like "os home"). When it is $INTERRUPT, it acts like Ctrl-C in a
-# terminal: SIGINT goes to its whole process group, the helper included.
+# terminal: SIGINT goes to its whole process group, the helper included. When
+# it is $KILLED, only nh gets the SIGINT: what the helper sees when nh's death
+# reaches it before its own interrupt does.
 NH = '''#!/bin/sh
 echo "$*" >> "$LOG"
 printf '%s\\n---\\n' "$NIX_CONFIG" >> "$LOG.config"
 [ "$1" = "$INTERRUPT" ] && kill -INT 0
+[ "$1" = "$KILLED" ] && kill -INT $$
 case " $FAIL " in *" $1 "*) echo "nh $1 broke" >&2; exit 1 ;; esac
 '''
 
@@ -65,11 +68,11 @@ class HelperTests(unittest.TestCase):
         self.log = self.dir / 'nh.log'
         self.xonsh = shutil.which('xonsh')
         self.env = dict(os.environ, PATH=f'{bin_dir}{os.pathsep}{os.environ["PATH"]}',
-                        LOG=str(self.log), FAIL='', INTERRUPT='')
+                        LOG=str(self.log), FAIL='', INTERRUPT='', KILLED='')
         self.env.pop('NIX_CONFIG', None)
 
-    def helper(self, name, *args, host=HOST, user=USER, fail='', interrupt='', nix_config=None):
-        env = dict(self.env, HOST=host, USER=user, LOGNAME=user, FAIL=fail, INTERRUPT=interrupt)
+    def helper(self, name, *args, host=HOST, user=USER, fail='', interrupt='', killed='', nix_config=None):
+        env = dict(self.env, HOST=host, USER=user, LOGNAME=user, FAIL=fail, INTERRUPT=interrupt, KILLED=killed)
         if nix_config is not None:
             env['NIX_CONFIG'] = nix_config
         # Its own session gives the helper its own process group, so the
@@ -194,6 +197,12 @@ class BuildTests(HelperTests):
     def test_ctrl_c_stops_every_build(self):
         result = self.helper('build', interrupt='os')
         self.assertEqual(result.returncode, 1)
+        self.assertEqual([call.split()[0] for call in self.calls()], ['os'], 'the home build must not start')
+        self.assertIn('Interrupted.', result.stderr)
+
+    def test_nh_stopped_by_ctrl_c_stops_every_build(self):
+        result = self.helper('build', killed='os')
+        self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual([call.split()[0] for call in self.calls()], ['os'], 'the home build must not start')
         self.assertIn('Interrupted.', result.stderr)
 
