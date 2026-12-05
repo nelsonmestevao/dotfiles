@@ -93,6 +93,7 @@ with pkgs;
     watchman
     wget
     zeal
+    zellij
     ;
 
   inherit (kdePackages) kdenlive;
