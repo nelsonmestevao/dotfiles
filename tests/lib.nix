@@ -407,7 +407,7 @@ let
     # on, GNOME enables it and its package is installed.
     aPlainExtensionIsAnExtensionToo = {
       expr = {
-        enabled = gnomeHome.dotfiles.programs.gnome.enabledExtensions;
+        enabled = map (extension: extension.id) gnomeHome.programs.gnome-shell.extensions;
         installed = lib.elem vitals gnomeHome.home.packages;
         off = lib.elem printers gnomeHome.home.packages;
       };
