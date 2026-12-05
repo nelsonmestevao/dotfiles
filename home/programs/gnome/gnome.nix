@@ -31,23 +31,6 @@ with lib.hm.gvariant;
 {
   platforms = [ "linux" ];
 
-  # These two are not settings. Each enabled extension adds itself to them
-  # (see mkGnomeExtensionModule), and this module reads them below. User
-  # files leave them alone, hence `internal`.
-  options.enabledExtensions = lib.mkOption {
-    type = lib.types.listOf lib.types.str;
-    default = [ ];
-    internal = true;
-    description = "UUIDs of the enabled GNOME extensions.";
-  };
-
-  options.extensionSchemaDirs = lib.mkOption {
-    type = lib.types.listOf lib.types.str;
-    default = [ ];
-    internal = true;
-    description = "GSettings schema folders of the enabled GNOME extensions.";
-  };
-
   # Keyboard shortcuts that run a command. A program adds its own by name,
   # like dotfiles.programs.gnome.shortcuts.terminal in ghostty.nix, and this
   # module writes them all to dconf below.
@@ -78,16 +61,20 @@ with lib.hm.gvariant;
   # gsettings set org.gnome.desktop.background picture-uri-dark file:///home/nelson/Pictures/desktop.jpg
   # gsettings set org.gnome.desktop.background picture-uri file:///home/nelson/Pictures/login.jpg
 
+  # Where `gsettings` finds the settings of the enabled extensions.
   home.sessionVariables = {
-    GSETTINGS_SCHEMA_DIR = builtins.concatStringsSep ":" config.dotfiles.programs.gnome.extensionSchemaDirs;
+    GSETTINGS_SCHEMA_DIR = lib.concatMapStringsSep ":" (
+      extension: "${extension.package}/share/gnome-shell/extensions/${extension.id}/schemas"
+    ) config.programs.gnome-shell.extensions;
   };
 
+  # Home Manager installs the extensions and turns them on. Each enabled one
+  # adds itself to programs.gnome-shell.extensions (see
+  # mkGnomeExtensionModule).
+  programs.gnome-shell.enable = true;
+
   dconf.settings = {
-    "org/gnome/shell" = {
-      disable-user-extensions = false;
-      enabled-extensions = config.dotfiles.programs.gnome.enabledExtensions;
-      favorite-apps = [ ];
-    };
+    "org/gnome/shell".favorite-apps = [ ];
 
     "org/gnome/settings-daemon/plugins/color" = {
       night-light-enabled = true;
