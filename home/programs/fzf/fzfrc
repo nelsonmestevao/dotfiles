@@ -1,0 +1,8 @@
+# The options every fzf starts with. fzf reads this file on each run
+# ($FZF_DEFAULT_OPTS_FILE, set in fzf.nix), so an edit applies at once.
+
+--height 50%
+--bind=ctrl-j:preview-down,ctrl-k:preview-up
+--reverse
+--inline-info
+--preview-window=right:60%
