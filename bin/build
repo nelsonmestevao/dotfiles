@@ -18,6 +18,7 @@ Options:
   -v --version      Show version.
 """
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -38,9 +39,12 @@ def build(kind, pick):
         try:
             nh @(kind) build . @(pick) --out-link @(tmp + '/result') @(nom)
             return True
-        except subprocess.CalledProcessError:
+        except subprocess.CalledProcessError as problem:
+            # Ctrl-C goes to nh too, and nh's end can show up here before the
+            # interrupt does. Either way it stops every build.
+            if problem.returncode in (-signal.SIGINT, 128 + signal.SIGINT):
+                raise KeyboardInterrupt
             # The nh command line holds a throwaway path, so say it short.
-            # Ctrl-C isn't caught here, so it stops every build.
             error(f"nh {kind} build failed")
             return False
 
