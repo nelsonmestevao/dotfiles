@@ -36,7 +36,11 @@ function timestamp() {
 }
 
 function most_used_commands() {
-  omz_history | awk '{print $2}' | sort | uniq -c | sort -nr | column -t | \nl | head -n40
+  omz_history |
+    awk '$2 != "" { count[$2]++; total++ }
+      END { for (c in count) printf "%d\t%d\t%s\n", count[c], total, c }' |
+    sort -nr | head -n40 |
+    awk -F'\t' '{ printf "%3d   %5.2f%% %5d   %s\n", NR, $1 / $2 * 100, $1, $3 }'
 }
 
 function mark() {
