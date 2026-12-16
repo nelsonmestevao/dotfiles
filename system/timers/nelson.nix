@@ -63,20 +63,10 @@ lib.mkMerge [
     };
   })
 
-  (mkSystemTimer "backup-dbclient" "hourly"
-    (with pkgs; [
-      git
-      curl
-      openssh
-    ])
-    ''
-      cd $HOME/.dbclient/query || exit 1
-      git diff --quiet && exit 0
-      git add --all
-      git commit --no-verify --no-gpg-sign --message "$(curl -s https://whatthecommit.com/index.txt)"
-      GIT_SSH_COMMAND="ssh -i $HOME/.ssh/id_ed25519" git push
-    ''
-  )
+  (mkSystemTimer "backup-dbclient" "hourly" (with pkgs; [
+    git
+    openssh
+  ]) (builtins.readFile ./backup-dbclient.sh))
 
   # What these timers need that no switch can make: secrets, and a checkout
   # of a repository that is not this one. bin/doctor reads this list on the
