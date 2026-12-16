@@ -7,10 +7,18 @@ cd "$(dirname "$0")/.."
 # which run in throwaway repos, and of the prompt's mise segment. They need the dev shell's tools. CI runs them
 # in its first job. Extra arguments go to Python's unittest, like
 # `bin/test -k hardware`. (The Nix tests in tests/ run in `bin/check --eval`.)
-nix --extra-experimental-features 'nix-command flakes' develop --command python3 -B -m unittest discover -s tests -v "$@"
+status=0
+nix --extra-experimental-features 'nix-command flakes' develop --command python3 -B -m unittest discover -s tests -v "$@" || status=$?
+
+# An interrupted run should stop, not start another suite.
+case "$status" in
+  130 | 143) exit "$status" ;;
+esac
 
 # The Herdr mods' own tests, next to the code they test. Arguments are for
 # Python's tests, so a narrowed run leaves these out.
 if [ $# -eq 0 ]; then
-  nix --extra-experimental-features 'nix-command flakes' develop --command node --test 'home/programs/herdr-app/mods/**/*.test.mjs'
+  nix --extra-experimental-features 'nix-command flakes' develop --command node --test 'home/programs/herdr-app/mods/**/*.test.mjs' || status=$?
 fi
+
+exit "$status"
