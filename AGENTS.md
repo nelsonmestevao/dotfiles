@@ -91,9 +91,9 @@ Mac) can't run there: ask me to run it and paste the output back.
   quoted with `lib.escapeShellArg`. It gives the file's place in the checkout
   and has the same checks as `mkSymlink`. Don't build the path from
   `config.dotfiles.directory` by hand.
-- **Some apps write back through the link** (Claude's `settings.json`, Herdr's
-  `islands.json`). A diff in those files may come from the app, not from me.
-  Ask before you revert it.
+- **Some apps write back through the link** (Claude's `settings.json`, Codex's
+  `config.toml`, Herdr's `islands.json`). A diff in those files may come from
+  the app, not from me. Ask before you revert it.
 - **Herdr mods are copied, not linked.** Edit them in
   `home/programs/herdr-app/` and run `bin/rebuild home`. Edits in
   `~/.config/herdr-app` get overwritten.
