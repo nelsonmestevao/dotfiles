@@ -429,6 +429,11 @@ rm -rf /tmp/restore
 
 Then do the same with `restic-mdrive` and `restic-tpshare`.
 
+framework also backs up saved database queries hourly with `backup-dbclient`.
+It commits new and changed files in `~/.dbclient/query` and pushes them to
+the checkout's configured remote. If a push fails, the next run retries it
+even when no queries have changed.
+
 ### What goes into a host entry
 
 Each host in `config/hosts.nix` has these fields:
