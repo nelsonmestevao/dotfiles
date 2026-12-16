@@ -18,7 +18,6 @@ with pkgs;
     cached-nix-shell
     calibre
     cloudflared
-    codex
     colima
     cpufetch
     crit
