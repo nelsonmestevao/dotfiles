@@ -670,7 +670,9 @@ the way `bin/format` leaves them ([`lib/formatter.nix`](lib/formatter.nix)).
 folders and touch nothing else, and for the prompt's mise segment
 (`home/programs/zsh/prompt-mise.zsh`), with a stand-in mise. Pass it unittest's arguments to narrow the
 run, like `bin/test -k hardware`. With no arguments it also runs the Herdr
-mods' own tests, the `*.test.mjs` files next to their code.
+mods' own tests, the `*.test.mjs` files next to their code, even when the Python
+tests fail. The command fails if either suite fails. Interrupting it stops
+the run without starting another suite.
 
 CI runs in two steps. A quick job lints, runs `bin/test` and the `lib-tests`
 check, and reads through every config with `bin/check --list` and every

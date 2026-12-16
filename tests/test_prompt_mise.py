@@ -53,7 +53,10 @@ class PromptMiseTest(unittest.TestCase):
         `tools`. Gives back what the zsh printed. The locale is UTF-8, as
         Powerlevel10k makes it before it draws."""
         self.answer.write_text(json.dumps({tool: [{'version': version}] for tool, version in tools.items()}))
+        # zsh reads /etc/zshenv even with -f. On NixOS its environment setup
+        # replaces PATH, which would hide the stand-in mise from these tests.
         env = {'HOME': str(self.home), 'PATH': str(self.bin), 'LC_ALL': locale,
+               '__NIXOS_SET_ENVIRONMENT_DONE': '1',
                'ASKED': str(self.asked), 'ANSWER': str(self.answer), 'DRAWN': str(self.drawn)}
         result = subprocess.run([ZSH, '-f', '-c', f'{P10K}\n{before}\nsource {SEGMENT}\n{script}'],
                                 cwd=self.home, env=env, capture_output=True, text=True)
