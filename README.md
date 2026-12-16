@@ -714,6 +714,11 @@ Coding agents get their rules from [`AGENTS.md`](AGENTS.md). For Claude Code,
 runs `bin/rebuild`, `bin/autoclean`, `bin/update`, `sudo` or `git push`, and
 lets it lint, test, check and build without asking.
 
+`dotfiles.programs.codex.skills` links the same writing, scripting, and Herdr
+skills Claude uses. `dotfiles.programs.codex.personalGuidance` installs the
+personal rule on agent credits and session links. Codex stores your model,
+trust, and interface preferences in its own `~/.codex/config.toml`.
+
 To stay up to date:
 
 ```shell
