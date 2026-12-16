@@ -709,6 +709,9 @@ link in README.md, AGENTS.md and ROADMAP.md must point to a file or folder git
 tracks, and to a heading that exists. A Mac's disk ignores case, so a link
 with the wrong case only fails on Linux, where CI runs.
 
+Start contribution branches from `wip` and target `wip` with every pull
+request. With the GitHub CLI, use `gh pr create --base wip`.
+
 Coding agents get their rules from [`AGENTS.md`](AGENTS.md). For Claude Code,
 [`.claude/settings.json`](.claude/settings.json) also makes it ask before it
 runs `bin/rebuild`, `bin/autoclean`, `bin/update`, `sudo` or `git push`, and

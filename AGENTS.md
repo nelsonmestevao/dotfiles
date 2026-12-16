@@ -195,6 +195,11 @@ Change this list and that file together.
 - When you change how something works, update `README.md` in the same commit.
   It documents the helpers, the host and user fields, and the scripts table.
 
+## Pull requests
+
+Branch from `wip` and set `wip` as the base for every pull request. With the
+GitHub CLI, use `gh pr create --base wip`.
+
 ## Commits
 
 - A commit about one package (a program in `home/programs/`, a system module,
