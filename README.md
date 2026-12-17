@@ -189,9 +189,9 @@ dotfiles.programs.vscode.enable = disableFor [ "server" ];            # everywhe
 ```
 
 Each host also gets a role for its OS, `"linux"` or `"darwin"`. It comes from
-the host's `system`, so you never list it. Use `enableFor [ "linux" ]` for
-programs that only run on Linux. Both names always work, even when no host
-runs that OS.
+the host's `system`. Both `bin/setup` and the flake reject a role for the
+wrong OS. Use `enableFor [ "linux" ]` for programs that only run on Linux.
+Both names always work, even when no host runs that OS.
 
 Use roles where you can. A new desktop then needs one line in
 `config/hosts.nix`, with no edits to the user files. Three rules keep this
@@ -514,7 +514,7 @@ Did you mean `hosts.framework.roles', …?
 Then the entries must fit together, and every broken rule is listed at once:
 
 - every user a host lists is in `config/users.nix`;
-- the `platform` fits the `system`, and a Mac has `darwinStateVersion`;
+- the `platform` and OS roles fit the `system`, and a Mac has `darwinStateVersion`;
 - no role has the same name as a host;
 - the files exist: `home/users/<username>.nix`, and for a host with a
   `platform`, `system/hosts/<hostname>.nix` (plus `hardware.nix` on NixOS).

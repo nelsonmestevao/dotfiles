@@ -17,7 +17,7 @@
 { lib }:
 let
   inherit (lib) mkOption types;
-  inherit (import ./roles.nix { inherit lib; }) osOf rolesAcross;
+  inherit (import ./roles.nix { inherit lib; }) osOf osRoles rolesAcross;
 
   # ── Types ──────────────────────────────────────────────────────────────────
 
@@ -125,6 +125,16 @@ let
         "config/hosts.nix: ${name}.platform is \"${host.platform}\", which needs a ${osFor.${host.platform}} system, but ${name}.system is \"${host.system}\""
     );
 
+  rolesOnTheWrongOs =
+    { hosts, ... }:
+    inEach hosts (
+      name: host:
+      map (
+        role:
+        "config/hosts.nix: ${name}.roles includes \"${role}\", but ${name}.system is \"${host.system}\". Remove the OS role, which the system supplies."
+      ) (lib.intersectLists (lib.remove (osOf host.system) osRoles) host.roles)
+    );
+
   macsWithoutAStateVersion =
     { hosts, ... }:
     inEach hosts (
@@ -167,6 +177,7 @@ let
   rules = [
     unknownUsers
     platformsOnTheWrongOs
+    rolesOnTheWrongOs
     macsWithoutAStateVersion
     rolesNamedLikeAHost
     missingFiles

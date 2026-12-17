@@ -469,6 +469,26 @@ let
     aMacNeedsDarwinStateVersion = mentions [ "mac is a Mac, so it needs `darwinStateVersion`" ] (
       hostProblems "mac" (drop "darwinStateVersion")
     );
+    anOsRoleMustFitTheSystem =
+      mentions [ "shed.roles" "darwin" "x86_64-linux" ] (
+        hostProblems "shed" (set {
+          roles = [
+            "desktop"
+            "darwin"
+          ];
+        })
+      )
+      && mentions [ "mac.roles" "linux" "aarch64-darwin" ] (
+        hostProblems "mac" (set {
+          roles = [ "linux" ];
+        })
+      );
+    listingTheActualOsStillWorks = passes (edit hosts "box" (set {
+      roles = [
+        "desktop"
+        "linux"
+      ];
+    })) users;
     aRoleCannotBeNamedLikeAHost = mentions [ "\"shed\" is both a host and a role" ] (
       hostProblems "box" (set {
         roles = [ "shed" ];
