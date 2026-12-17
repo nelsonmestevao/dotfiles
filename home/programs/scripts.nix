@@ -2,54 +2,83 @@
 # them to its list, so each one is a program that a user file turns on.
 { pkgs }:
 let
-  # Pick two generations with fzf and diff them with nvd. Home-manager and
-  # NixOS generations differ only in their profile folder and link prefix, so
-  # hm-diff and nixos-diff share this one script. Its stat and date are GNU's,
-  # from nixpkgs, since a Mac's take other flags.
+  # Home Manager and NixOS use different profile folders and link names.
   mkGenerationDiff =
     name: dir: prefix:
-    pkgs.writeShellScriptBin name ''
-      PATH=${pkgs.coreutils}/bin:$PATH
-      dir="${dir}"
-      picks=$(
-        for f in "$dir"/${prefix}*-link; do
-          name=''${f##*/}
-          gen=''${name#${prefix}}
-          gen=''${gen%-link}
-          printf '%s  gen %s\t%s\n' \
-            "$(date -d "@$(stat -c '%Y' "$f")" '+%Y-%m-%d %H:%M')" \
-            "$gen" "$f"
-        done | sort -r \
-          | ${pkgs.fzf}/bin/fzf --multi --delimiter=$'\t' --with-nth=1 \
-              --header 'TAB to mark exactly 2, then Enter' \
-          | awk -F'\t' '{print $2}'
-      )
-      if [ "$(echo "$picks" | grep -c .)" -ne 2 ]; then
-        echo "pick exactly 2 generations"; exit 1
-      fi
-      a=$(echo "$picks" | head -1)
-      b=$(echo "$picks" | tail -1)
-      if [ "$(stat -c '%Y' "$a")" -lt "$(stat -c '%Y' "$b")" ]; then
-        older="$a"; newer="$b"
-      else
-        older="$b"; newer="$a"
-      fi
-      ${pkgs.nvd}/bin/nvd diff "$older" "$newer"
-    '';
+    pkgs.writeShellApplication {
+      inherit name;
+      runtimeInputs = with pkgs; [
+        coreutils # GNU stat takes the same flags on Linux and macOS.
+        fzf
+        nix # nvd calls nix, nix-build and nix-store.
+        nvd
+      ];
+      text = ''
+        dir="${dir}"
+        rows=()
+        for link in "$dir"/${prefix}*-link; do
+          [[ -e "$link" ]] || continue
+          gen=''${link##*/${prefix}}
+          mtime=$(stat -c %Y "$link")
+          printf -v row '%s\t%(%Y-%m-%d %H:%M)T  gen %s\t%s' \
+            "$mtime" "$mtime" "''${gen%-link}" "$link"
+          rows+=("$row")
+        done
+        if (( ''${#rows[@]} < 2 )); then
+          echo "need at least 2 generations in $dir" >&2
+          exit 1
+        fi
+
+        # Show newest first, then pass the older link to nvd first.
+        selection=$(
+          printf '%s\n' "''${rows[@]}" | sort -nr \
+            | fzf --multi --delimiter=$'\t' --with-nth=2 \
+                --header 'TAB to mark exactly 2, then Enter' \
+            | sort -n | cut -sf3-
+        ) || {
+          case $? in
+            1|130) selection= ;; # No match or cancelled.
+            *) exit "$?" ;;
+          esac
+        }
+        mapfile -t picks <<< "$selection"
+        if (( ''${#picks[@]} != 2 )) || [[ "''${picks[0]}" == "''${picks[1]}" ]]; then
+          echo "pick exactly 2 generations"
+          exit 1
+        fi
+        # A generation can be removed while fzf is open.
+        for link in "''${picks[@]}"; do
+          if [[ ! -e "$link" ]]; then
+            echo "generation no longer exists: $link" >&2
+            exit 1
+          fi
+        done
+        nvd diff "''${picks[@]}"
+      '';
+    };
 in
 {
-  pkgversion = pkgs.writeShellScriptBin "pkgversion" ''
-    PACKAGE="$1"
-    REVISION="''${2:-${(pkgs.lib.importJSON ../../flake.lock).nodes.nixpkgs.original.ref}}"
+  pkgversion = pkgs.writeShellApplication {
+    name = "pkgversion";
+    runtimeInputs = [ pkgs.nix ];
+    text = ''
+      if [[ -z "''${1:-}" ]]; then
+        echo "Package name is required"
+        exit 1
+      fi
+      revision="''${2:-${(pkgs.lib.importJSON ../../flake.lock).nodes.nixpkgs.locked.rev}}"
+      version=$(nix eval --raw "github:NixOS/nixpkgs/$revision#$1.version")
+      printf '%s\n' "$version"
+    '';
+  };
 
-    [[ -z "$PACKAGE" ]] && echo "Package name is required" && exit 1
-
-    echo $(nix eval --raw "github:NixOS/nixpkgs/$REVISION#$PACKAGE.version")
-  '';
-
-  wake-hades = pkgs.writeShellScriptBin "wake-hades" ''
-    ${pkgs.wakeonlan}/bin/wakeonlan 2c:f0:5d:59:3c:0d
-  '';
+  wake-hades = pkgs.writeShellApplication {
+    name = "wake-hades";
+    runtimeInputs = [ pkgs.wakeonlan ];
+    text = ''
+      wakeonlan 2c:f0:5d:59:3c:0d
+    '';
+  };
 
   # Nix leaves $HOME alone (only ${ interpolates), so the shell expands it.
   hm-diff = mkGenerationDiff "hm-diff" "$HOME/.local/state/nix/profiles" "home-manager-";
