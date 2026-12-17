@@ -198,6 +198,21 @@ let
 
   # An expression and the value it must have.
   values = {
+    signingOptionsAcceptNullButNotEmptyStrings =
+      let
+        git = import ../home/programs/git/git.nix {
+          inherit lib;
+          pkgs = { };
+          config = { };
+          username = "alice";
+          mkSymlink = lib.id;
+        };
+        accepts = option: option.type.check null && option.type.check "value" && !option.type.check "";
+      in
+      {
+        expr = accepts git.options.signingKey && accepts git.options.signingProgram;
+        expected = true;
+      };
     # `nix run nixpkgs#…` in a home uses the nixpkgs the home is built from.
     aHomeNamesItsNixpkgsInTheRegistry = {
       expr = lib.any (
@@ -542,6 +557,33 @@ let
   # regular expression, finds. The text keeps a fixture that breaks for some
   # other reason from passing as a caught mistake.
   stops = {
+    anEmptyUserName = {
+      expr = check hosts (
+        edit users "alice" (set {
+          name = "";
+        })
+      );
+      expectedError.msg = "users\\.alice\\.name' is not of type";
+    };
+    aRelativeCheckout = {
+      expr = (boxHomeWith { dotfiles.directory = "dots"; }).dotfiles.directory;
+      expectedError.msg = "dotfiles\\.directory' is not of type";
+    };
+    aCheckoutInTheStore = {
+      expr = (boxHomeWith { dotfiles.directory = toString nixpkgs; }).dotfiles.directory;
+      expectedError.msg = "dotfiles\\.directory' is not of type";
+    };
+    anEmptyShortcutBinding = {
+      expr =
+        (boxHomeWith {
+          dotfiles.programs.gnome.shortcuts.terminal = {
+            name = "Terminal";
+            command = "ghostty";
+            binding = "";
+          };
+        }).dotfiles.programs.gnome.shortcuts.terminal.binding;
+      expectedError.msg = "shortcuts\\.terminal\\.binding' is not of type";
+    };
     # The four typos that used to pass in silence, and others like them.
     aMisspelledPlatform = {
       expr = check brokenHosts users;

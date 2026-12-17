@@ -64,7 +64,7 @@ let
 
   userFields = {
     name = mkOption {
-      type = types.str;
+      type = types.nonEmptyStr;
       description = "The user's full name.";
     };
     extraGroups = mkOption {

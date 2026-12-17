@@ -32,7 +32,7 @@ in
   # ── Settings ──────────────────────────────────────────────────────────
   # Keys differ per machine, so a user file picks one with `valueFor`.
   options.signingKey = lib.mkOption {
-    type = lib.types.nullOr lib.types.str;
+    type = lib.types.nullOr lib.types.nonEmptyStr;
     default = null;
     example = "~/.ssh/id_ed25519.pub";
     description = ''
@@ -42,7 +42,7 @@ in
   };
 
   options.signingProgram = lib.mkOption {
-    type = lib.types.nullOr lib.types.str;
+    type = lib.types.nullOr lib.types.nonEmptyStr;
     default = null;
     example = "/Applications/1Password.app/Contents/MacOS/op-ssh-sign";
     description = ''
