@@ -526,7 +526,11 @@ Each user in `config/users.nix` has these fields:
 Modules get the whole entry as `user`. For a value of your own, add a setting
 to the program (see [How modules work](#how-modules-work)).
 
-Your git identity is not in the entry: it's the file
+Home Manager installs Git and Git LFS and sets up the LFS filters. It
+writes the main Git config. The files it includes stay linked to this
+checkout, so you can edit them without a rebuild.
+
+Git reads your identity from
 `home/programs/git/profiles/<username>.ini`, included when it exists. Without
 it, git refuses to commit until you set an email.
 

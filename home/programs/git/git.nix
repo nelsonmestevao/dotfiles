@@ -13,21 +13,7 @@ let
   # The user's identity is profiles/<username>.ini, included when it exists.
   profile = "profiles/${username}.ini";
 
-  gitConfig = {
-    include.path = [
-      "~/.config/git/common.ini"
-    ]
-    ++ lib.optional diffTools "~/.config/git/diff-tools.ini"
-    ++ lib.optional (builtins.pathExists (./. + "/${profile}")) "~/.config/git/${profile}";
-  }
-  // lib.optionalAttrs (signingKey != null) {
-    user.signingkey = signingKey;
-    commit.gpgsign = true;
-    tag.gpgsign = true;
-  }
-  // lib.optionalAttrs (signingProgram != null) {
-    gpg.ssh.program = signingProgram;
-  };
+  include = file: { path = "${config.xdg.configHome}/git/${file}"; };
 in
 {
   # ── Settings ──────────────────────────────────────────────────────────
@@ -57,6 +43,26 @@ in
   options.diffTools = lib.mkEnableOption "readable diffs of pictures, documents and spreadsheets, with the tools they need (see diff-tools.ini)";
 
   # ── Packages ──────────────────────────────────────────────────────────
+  programs.git = {
+    enable = true;
+    lfs.enable = true;
+
+    includes = [
+      (include "common.ini")
+    ]
+    ++ lib.optional diffTools (include "diff-tools.ini")
+    ++ lib.optional (builtins.pathExists (./. + "/${profile}")) (include profile);
+
+    signing = {
+      # common.ini sets the SSH format. Let Git find ssh-keygen so
+      # bin/doctor checks the key unless we name a custom signer.
+      format = null;
+      key = signingKey;
+      signByDefault = lib.mkIf (signingKey != null) true;
+    };
+    settings.gpg.ssh.program = lib.mkIf (signingProgram != null) signingProgram;
+  };
+
   home.packages =
     with pkgs;
     [
@@ -64,8 +70,6 @@ in
       delta
       difftastic
       gh
-      git
-      git-lfs
       git-who
       lazygit
     ]
@@ -101,10 +105,7 @@ in
   };
 
   xdg.configFile = {
-    # Generated from the settings above, not linked: it's the one git file
-    # that differs per host. Everything it includes is still a link you can
-    # edit in place.
-    "git/config".text = lib.generators.toGitINI gitConfig;
+    # Home Manager writes git/config. The files it includes stay editable.
     "git/common.ini" = mkSymlink ./common.ini;
     # Included only where `diffTools` is on.
     "git/diff-tools.ini" = mkSymlink ./diff-tools.ini;
