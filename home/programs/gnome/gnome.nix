@@ -37,7 +37,11 @@ with lib.hm.gvariant;
   options.shortcuts = lib.mkOption {
     type = lib.types.attrsOf (
       lib.types.submodule {
-        options = lib.genAttrs [ "name" "command" "binding" ] (_: lib.mkOption { type = lib.types.str; });
+        options = {
+          name = lib.mkOption { type = lib.types.str; };
+          command = lib.mkOption { type = lib.types.str; };
+          binding = lib.mkOption { type = lib.types.nonEmptyStr; };
+        };
       }
     );
     default = { };

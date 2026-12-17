@@ -32,9 +32,9 @@ let
 in
 {
   options.dotfiles.directory = lib.mkOption {
-    type = lib.types.str;
+    type = lib.types.externalPath;
     default = "${config.home.homeDirectory}/.dotfiles";
-    description = "Path to the dotfiles repository.";
+    description = "Absolute path to the dotfiles checkout outside the Nix store.";
   };
 
   # Every home module can take these two as arguments.
