@@ -143,6 +143,10 @@ A setting can also gather things from other programs. GNOME's `shortcuts` is
 one: ghostty adds its own as `dotfiles.programs.gnome.shortcuts.terminal`, and
 the GNOME program writes every shortcut to dconf.
 
+Zsh loads the plugins for direnv, Docker Compose, Git, mise, Mix and zoxide
+only where you enable the matching program. Docker controls Docker Compose,
+Elixir controls Mix, and fzf controls fzf-tab.
+
 One rule: a module returns a plain attribute set, with `lib.mkIf` on single
 values inside it. A body wrapped whole in `lib.mkIf` or `lib.mkMerge` stops
 the build with a message that names the module, because the wrapper could not

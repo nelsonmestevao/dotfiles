@@ -5,6 +5,9 @@
   checkoutPath,
   ...
 }:
+let
+  inherit (config.dotfiles) programs;
+in
 {
   # On a machine you reach over SSH, the prompt says which one it is.
   options.showHost = lib.mkEnableOption "the host name in the prompt";
@@ -19,7 +22,7 @@
   home.sessionVariables = {
     SHELL = "${pkgs.zsh}/bin/zsh";
     DOTFILES = config.dotfiles.directory;
-    PROMPT_SHOW_HOST = lib.mkIf config.dotfiles.programs.zsh.showHost "1";
+    PROMPT_SHOW_HOST = lib.mkIf programs.zsh.showHost "1";
   };
 
   programs.zsh.enable = true;
@@ -47,37 +50,40 @@
     plugins = [
       "colored-man-pages"
       "command-not-found"
-      "direnv"
-      "docker-compose"
-      "extract"
+    ]
+    ++ lib.optional programs.direnv.enable "direnv"
+    ++ lib.optional programs.docker.enable "docker-compose"
+    ++ [ "extract" ]
+    ++ lib.optionals programs.git.enable [
       "git"
       "gitignore"
-      "mise"
-      "mix"
-      "zoxide"
-    ];
+    ]
+    ++ lib.optional programs.mise.enable "mise"
+    ++ lib.optional programs.elixir.enable "mix"
+    ++ lib.optional programs.zoxide.enable "zoxide";
   };
   # fzf-tab must come after compinit and before the plugins that wrap widgets.
-  programs.zsh.plugins = [
-    {
+  programs.zsh.plugins =
+    lib.optional programs.fzf.enable {
       name = "fzf-tab";
       src = "${pkgs.zsh-fzf-tab}/share/fzf-tab";
     }
-    {
-      name = "zsh-autopair";
-      src = "${pkgs.zsh-autopair}/share/zsh/zsh-autopair";
-      file = "autopair.zsh";
-    }
-    {
-      name = "zsh-autosuggestions";
-      src = "${pkgs.zsh-autosuggestions}/share/zsh-autosuggestions";
-    }
-    {
-      name = "powerlevel10k";
-      src = "${pkgs.zsh-powerlevel10k}/share/zsh-powerlevel10k";
-      file = "powerlevel10k.zsh-theme";
-    }
-  ];
+    ++ [
+      {
+        name = "zsh-autopair";
+        src = "${pkgs.zsh-autopair}/share/zsh/zsh-autopair";
+        file = "autopair.zsh";
+      }
+      {
+        name = "zsh-autosuggestions";
+        src = "${pkgs.zsh-autosuggestions}/share/zsh-autosuggestions";
+      }
+      {
+        name = "powerlevel10k";
+        src = "${pkgs.zsh-powerlevel10k}/share/zsh-powerlevel10k";
+        file = "powerlevel10k.zsh-theme";
+      }
+    ];
   programs.zsh.syntaxHighlighting.enable = true;
 
   programs.zsh.initContent = lib.mkMerge [

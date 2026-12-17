@@ -163,8 +163,27 @@ let
   };
   inherit (nixpkgs.legacyPackages.x86_64-linux.gnomeExtensions) vitals printers;
 
-  # The real zsh program (a fixture that imports it), and a home without it.
-  zshHome = homeOn "box" [ "zsh" ];
+  # Give the real zsh module its switches without installing the tools.
+  zshTools = [
+    "direnv"
+    "docker"
+    "git"
+    "mise"
+    "elixir"
+    "zoxide"
+    "fzf"
+  ];
+  zshWith =
+    enabled:
+    boxHomeWith {
+      options.dotfiles.programs = lib.genAttrs zshTools (name: {
+        enable = lib.mkEnableOption name;
+      });
+      config.dotfiles.programs = lib.genAttrs ([ "zsh" ] ++ enabled) (_: {
+        enable = true;
+      });
+    };
+  zshHome = zshWith zshTools;
   noZshHome = homeOn "box" [ ];
 
   # A system module that sets one value, turned on or off.
@@ -357,6 +376,43 @@ let
         "zsh"
       ];
     };
+    zshPluginsFollowTheTools =
+      let
+        minimal = (zshWith [ ]).programs.zsh;
+        base = [
+          "colored-man-pages"
+          "command-not-found"
+          "extract"
+        ];
+      in
+      {
+        expr = {
+          alone = minimal.oh-my-zsh.plugins;
+          fzfTab = lib.any (plugin: plugin.name == "fzf-tab") minimal.plugins;
+          gitOnly = (zshWith [ "git" ]).programs.zsh.oh-my-zsh.plugins;
+          all = zshHome.programs.zsh.oh-my-zsh.plugins;
+        };
+        expected = {
+          alone = base;
+          fzfTab = false;
+          gitOnly = base ++ [
+            "git"
+            "gitignore"
+          ];
+          all = [
+            "colored-man-pages"
+            "command-not-found"
+            "direnv"
+            "docker-compose"
+            "extract"
+            "git"
+            "gitignore"
+            "mise"
+            "mix"
+            "zoxide"
+          ];
+        };
+      };
     # ~/.zshrc loads in the order the shell needs: the instant prompt first,
     # zshrc (sourced from the checkout, so an edit needs no rebuild) before
     # oh-my-zsh so its plugins wrap the handlers there, fzf-tab after compinit
