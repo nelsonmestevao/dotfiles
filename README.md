@@ -488,6 +488,11 @@ dotfiles.programs.git.signingKey = valueFor {
 it isn't ssh-keygen (1Password's, for one). Set it the same way, per host.
 Leave both out and commits aren't signed.
 
+The git module also sets up shell shortcuts. `g-` goes to the repo root.
+`grbma` and `grbfma` rebase on the main branch of `origin` and `fork`,
+respectively. `grbdv` rebases on the development branch of `origin`. Each
+fetches once and stops if the fetch fails.
+
 ### How the entries are checked
 
 `lib/schema.nix` checks both files before any configuration is built. A
