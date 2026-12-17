@@ -40,8 +40,11 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+from pathlib import Path
+import re
 import subprocess
 import sys
+import tempfile
 from types import SimpleNamespace
 from urllib.parse import quote
 
@@ -95,7 +98,7 @@ def evaluate(flake):
 def memory():
     """The folder where --same keeps what it worked out for each commit. It is
     inside .git, so git never sees it and every worktree shares it."""
-    return os.path.join($(git rev-parse --git-common-dir).strip(), 'check-same')
+    return Path($(git rev-parse --git-common-dir).strip()) / 'check-same'
 
 
 def remembered(commit):
@@ -103,9 +106,14 @@ def remembered(commit):
     changes, so its derivations are worked out once. Only the working tree is
     evaluated on the next run, which halves the wait."""
     try:
-        with open(os.path.join(memory(), f'{commit}.json')) as file:
-            return SimpleNamespace(returncode=0, **json.load(file))
-    except (OSError, ValueError, TypeError):
+        data = json.loads((memory() / f'{commit}.json').read_text())
+        result = SimpleNamespace(returncode=0, stdout=data['stdout'], stderr=data['stderr'])
+        if not isinstance(result.stderr, str):
+            return None
+        if not all(isinstance(drv, str) and drv.endswith('.drv') for drv in by_check(result).values()):
+            return None
+        return result
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return None
 
 
@@ -113,12 +121,19 @@ def remember(commit, result):
     """Keeps a passed evaluation of `commit`, with the warnings Nix printed,
     and drops all but the newest COMMITS_KEPT."""
     folder = memory()
-    os.makedirs(folder, exist_ok=True)
-    with open(os.path.join(folder, f'{commit}.json'), 'w') as file:
-        json.dump({'stdout': result.stdout, 'stderr': result.stderr}, file)
-    files = sorted((os.path.join(folder, name) for name in os.listdir(folder)), key=os.path.getmtime)
-    for old in files[:-COMMITS_KEPT]:
-        os.remove(old)
+    try:
+        folder.mkdir(exist_ok=True)
+        # Another worktree can read this entry while we write it.
+        with tempfile.TemporaryDirectory(dir=folder) as scratch:
+            draft = Path(scratch) / f'{commit}.json'
+            draft.write_text(json.dumps({'stdout': result.stdout, 'stderr': result.stderr}))
+            draft.replace(folder / draft.name)
+        entries = [path for path in folder.glob('*.json')
+                   if len(path.stem) == len(commit) and re.fullmatch('[0-9a-f]+', path.stem)]
+        for old in sorted(entries, key=os.path.getmtime)[:-COMMITS_KEPT]:
+            old.unlink(missing_ok=True)
+    except OSError as problem:
+        warn(f"Could not update the comparison cache: {problem}")
 
 
 def show_messages(label, result):

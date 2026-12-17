@@ -177,6 +177,38 @@ class CheckTests(unittest.TestCase):
         self.check('--same', self.first)
         self.assertEqual(len(self.evaluated()), 3)
 
+    def test_same_replaces_an_incomplete_cache_entry(self):
+        self.derivations(ONE, ONE)
+        for contents in ({}, {'stdout': '{}', 'stderr': None}, {'stdout': '[]', 'stderr': ''},
+                         {'stdout': '{"linux": {"box": null}}', 'stderr': ''}):
+            with self.subTest(contents=contents):
+                path = self.write(f'.git/check-same/{self.head}.json', json.dumps(contents))
+                self.check('--same')
+                cached = json.loads(path.read_text())
+                self.assertEqual(json.loads(cached['stdout']), ONE)
+
+    def test_a_cache_write_failure_keeps_the_comparison(self):
+        self.write('.git/check-same', 'a file in the way')
+        self.derivations(ONE, ONE)
+        result = self.check('--same')
+        self.assertIn('cache', result.stderr)
+        self.assertIn('same', result.stdout)
+        self.derivations(ONE, {LINUX: {'nelson@framework': '/nix/store/b.drv'}})
+        result = self.check('--same', success=False)
+        self.assertEqual(self.states(result), {'nelson@framework': 'changed'})
+
+    def test_cache_cleanup_keeps_other_files(self):
+        path = self.write('.git/check-same/notes.json', 'keep me')
+        os.utime(path, (1, 1))
+        for index in range(20):
+            entry = self.write(f'.git/check-same/{index:040x}.json', '{}')
+            os.utime(entry, (index + 2, index + 2))
+        self.derivations(ONE, ONE)
+        self.check('--same')
+        self.assertEqual(path.read_text(), 'keep me')
+        self.assertEqual(len(list(path.parent.glob('*.json'))), 21)
+        self.assertFalse((path.parent / f'{0:040x}.json').exists())
+
     def test_a_failed_evaluation_of_the_commit_is_not_kept(self):
         self.derivations(ONE, ONE)
         (self.fakes / 'before.json').unlink()
