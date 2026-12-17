@@ -1,12 +1,8 @@
 """Run with: bin/test.
 
-The xonsh scripts that programs package: mode with theme, caffeine
-and notifications (home/programs/mode/), and herd (home/programs/herd/). The
-tests build the packages, as a home installs them, and run them against
-stand-ins for the system tools they change: gsettings on Linux,
-osascript, defaults and caffeinate on macOS, and herdr-app. Each stand-in
-keeps what it was told in a folder of its own, so nothing on this machine
-changes.
+Build and run the shell helpers in home/programs/scripts.nix and the xonsh
+scripts in mode and herd. Stand-ins for system and network commands keep
+the tests inside a temporary folder.
 """
 import json
 import os
@@ -75,12 +71,122 @@ def build(*names):
     return dict(zip(names, result.stdout.split()))
 
 
-def setUpModule():
-    global PACKAGES
-    PACKAGES = build('mode', 'herd')
+class HomeShellTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # writeShellApplication puts runtimeInputs first on PATH, so give it
+        # the stand-ins when building. Let fzf do the filtering without a TTY.
+        expr = r"""
+          let
+            flake = builtins.getFlake (toString ./.);
+            pkgs = flake.inputs.nixpkgs.legacyPackages.${builtins.currentSystem};
+            scripts = import ./home/programs/scripts.nix {
+              pkgs = pkgs // {
+                nix = pkgs.writeShellScriptBin "nix" ''
+                  printf '%s\n' "$@" > "$HOME/nix-args"
+                  printf '1.0  beta'
+                  exit "$NIX_STATUS"
+                '';
+                fzf = pkgs.writeShellScriptBin "fzf" ''
+                  if [[ $FILTER == cancel ]]; then exit 130; fi
+                  if [[ -n $EXPIRE ]]; then unlink "$EXPIRE"; fi
+                  exec ${pkgs.fzf}/bin/fzf --exact --no-extended --filter="$FILTER" "$@"
+                '';
+                nvd = pkgs.writeShellScriptBin "nvd" ''printf '%s\n' "$@"'';
+                wakeonlan = pkgs.writeShellScriptBin "wakeonlan" ''printf '%s\n' "$@"'';
+              };
+            };
+          in pkgs.symlinkJoin { name = "home-scripts"; paths = builtins.attrValues scripts; }
+        """
+        result = subprocess.run(['nix', 'build', '--impure', '--no-link', '--print-out-paths', '--expr', expr],
+                                cwd=ROOT, text=True, stdout=subprocess.PIPE, check=True)
+        cls.bin = Path(result.stdout.strip()) / 'bin'
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix='home scripts ')
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+
+    def helper(self, name, *args, **env):
+        return subprocess.run([self.bin / name, *args], cwd=self.home, capture_output=True, text=True,
+                              env={'HOME': str(self.home), 'PATH': '', 'NIX_STATUS': '0', 'FILTER': '', **env})
+
+    def test_pkgversion_uses_the_lock_unless_given_a_ref(self):
+        revision = json.loads((ROOT / 'flake.lock').read_text())['nodes']['nixpkgs']['locked']['rev']
+        for args, ref in [((), revision), (('nixpkgs-unstable',), 'nixpkgs-unstable')]:
+            with self.subTest(ref=ref):
+                result = self.helper('pkgversion', 'hello', *args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, '1.0  beta\n')
+                self.assertEqual((self.home / 'nix-args').read_text().splitlines(),
+                                 ['eval', '--raw', f'github:NixOS/nixpkgs/{ref}#hello.version'])
+
+    def test_pkgversion_stops_on_eval_failure(self):
+        result = self.helper('pkgversion', 'missing', NIX_STATUS='42')
+        self.assertEqual(result.returncode, 42)
+        self.assertEqual(result.stdout, '')
+
+    def test_pkgversion_requires_a_name(self):
+        result = self.helper('pkgversion')
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, 'Package name is required\n')
+        self.assertEqual(result.stderr, '')
+        self.assertFalse((self.home / 'nix-args').exists())
+
+    def test_wake_hades_address(self):
+        result = self.helper('wake-hades')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, '2c:f0:5d:59:3c:0d\n')
+
+    def generation(self, number, timestamp):
+        link = self.home / '.local/state/nix/profiles' / f'home-manager-{number}-link'
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(self.home)
+        os.utime(link, (timestamp, timestamp), follow_symlinks=False)
+        return link
+
+    def test_hm_diff_passes_the_older_generation_first(self):
+        older = self.generation(12, 100)
+        newer = self.generation(11, 101)
+        self.generation(5, 102)
+        result = self.helper('hm-diff', FILTER='gen 1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ['diff', str(older), str(newer)])
+
+    def test_hm_diff_skips_nvd_if_a_generation_disappears_during_selection(self):
+        self.generation(1, 100)
+        gone = self.generation(2, 101)
+        result = self.helper('hm-diff', EXPIRE=str(gone))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(str(gone), result.stderr)
+        self.assertEqual(result.stdout, '')
+
+    def test_hm_diff_needs_two_generations(self):
+        for count in (0, 1):
+            with self.subTest(count=count):
+                if count:
+                    self.generation(1, 100)
+                result = self.helper('hm-diff')
+                self.assertEqual(result.returncode, 1)
+                self.assertIn('need at least 2 generations', result.stderr)
+                self.assertEqual(result.stdout, '')
+
+    def test_hm_diff_rejects_cancel_and_wrong_number_of_picks(self):
+        for number in (1, 2, 3):
+            self.generation(number, 100 + number)
+        for query in ('cancel', 'no match', 'gen 1', ''):
+            with self.subTest(query=query):
+                result = self.helper('hm-diff', FILTER=query)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, 'pick exactly 2 generations\n')
+                self.assertEqual(result.stderr, '')
 
 
 class PackagedScriptTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.packages = build('mode', 'herd')
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix='packaged-scripts-'))
         self.addCleanup(lambda: subprocess.run(['rm', '-rf', str(self.tmp)]))
@@ -101,7 +207,7 @@ class PackagedScriptTest(unittest.TestCase):
     def run_it(self, command, *args):
         """Runs a command of the packages. Gives back its output and errors together."""
         package = 'herd' if command == 'herd' else 'mode'
-        result = subprocess.run([f'{PACKAGES[package]}/bin/{command}', *args], cwd=self.tmp,
+        result = subprocess.run([f'{self.packages[package]}/bin/{command}', *args], cwd=self.tmp,
                                 env=self.env, capture_output=True, text=True)
         return result.stdout + result.stderr
 
