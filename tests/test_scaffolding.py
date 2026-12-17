@@ -83,6 +83,8 @@ class ScaffoldingTests(unittest.TestCase):
             ['--platform=nixos', '--users=alice,alice'],
             ['--platform=nixos', '--users=alice', '--roles=old'],
             ['--platform=nixos', '--users=alice', '--roles=bad/role'],
+            ['--platform=nixos', '--users=alice', '--roles=desktop,darwin'],
+            ['--platform=home', '--system=aarch64-darwin', '--users=alice', '--roles=linux'],
         ]
         for args in cases:
             with self.subTest(args=args):
@@ -121,7 +123,7 @@ class ScaffoldingTests(unittest.TestCase):
         self.assert_rejected_unchanged('new', 'program', 'hello')
 
     def test_home_only_host_does_not_create_system_files(self):
-        self.script('setup', 'host', 'home-box', '--platform=home', '--users=alice')
+        self.script('setup', 'host', 'home-box', '--platform=home', '--users=alice', '--roles=linux')
         self.assertFalse((self.root / 'system').exists())
         self.run_command('nixfmt', '--check', 'config/hosts.nix')
 

@@ -10,13 +10,9 @@ rec {
 
   # Every role a user file may name. "linux" and "darwin" always count, so a
   # user file doesn't break when the last Mac or Linux host goes.
-  rolesAcross =
-    hosts:
-    lib.unique (
-      [
-        "linux"
-        "darwin"
-      ]
-      ++ lib.concatMap rolesOf (lib.attrValues hosts)
-    );
+  osRoles = [
+    "linux"
+    "darwin"
+  ];
+  rolesAcross = hosts: lib.unique (osRoles ++ lib.concatMap rolesOf (lib.attrValues hosts));
 }

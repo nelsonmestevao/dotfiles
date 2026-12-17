@@ -43,6 +43,7 @@ USERS_FILE = "config/users.nix"
 
 PLATFORMS = ["nixos", "darwin", "home"]
 SYSTEMS = ["x86_64-linux", "aarch64-linux", "aarch64-darwin"]
+OS_ROLES = {system.split('-')[-1] for system in SYSTEMS}
 DEFAULT_GROUPS = ["docker", "wheel", "networkmanager"]
 
 # ── Templates ────────────────────────────────────────────────────────────
@@ -211,22 +212,23 @@ def setup_host(hostname, args):
         require(os.path.isfile(f'home/users/{username}.nix'),
                 f'Registered user {username!r} is missing home/users/{username}.nix.')
 
-    # Optional: a host with no roles only gets what users enable everywhere.
-    known = sorted({'desktop', 'server', 'linux', 'darwin'} |
-                   {role for host in hosts.values() for role in host.get('roles', [])})
+    # The system already supplies its OS role, so don't offer it in the picker.
+    known = {'desktop', 'server'} | OS_ROLES | {role for host in hosts.values() for role in host.get('roles', [])}
     roles = resolve("--roles", split_list(args['--roles']),
-        lambda: choose_many("Roles for this host (none is fine):", known),
+        lambda: choose_many("Roles for this host (none is fine):", sorted(known - OS_ROLES)),
         default=[])
     require(len(roles) == len(set(roles)), '--roles contains duplicates.')
     for role in roles:
         validate_name(role, 'role')
+        require(role not in OS_ROLES or arch.endswith('-' + role),
+                f'Role {role!r} is incompatible with --system={arch}. The system supplies its OS role.')
         require(role not in hosts and role != hostname, f'Role {role!r} clashes with a host name.')
-    require(hostname not in set(known) | set(roles), f'Host {hostname!r} clashes with a role.')
+    require(hostname not in known, f'Host {hostname!r} clashes with a role.')
     # A new role is fine, but a typo like "desktp" would quietly leave out
     # every program that user files enable for "desktop", so say so.
     new_roles = [r for r in roles if r not in known]
     if new_roles:
-        warn(f"New role {', '.join(new_roles)}: no host has it yet (known: {', '.join(known)}). Check the spelling.")
+        warn(f"New role {', '.join(new_roles)}: no host has it yet (known: {', '.join(sorted(known))}). Check the spelling.")
 
     entry = {'system': arch, 'users': selected, 'stateVersion': nixpkgs_release()}
     if host_type in ('nixos', 'darwin'):
