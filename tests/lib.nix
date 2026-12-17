@@ -292,6 +292,23 @@ let
         ];
       };
     };
+    nixosGetsTheSystemThroughTheHost = {
+      expr =
+        let
+          mkNixos = import ../lib/mkNixosConfig.nix {
+            inputs.nixpkgs.lib.nixosSystem =
+              args:
+              assert !(args ? system);
+              args.specialArgs.host.system;
+            pkgsFor = { };
+          };
+        in
+        mkNixos "box" {
+          host = hosts.box;
+          inherit users;
+        };
+      expected = "x86_64-linux";
+    };
     aHomeGetsItsEntries = {
       expr = {
         hostSystem = onBox.host.system;
