@@ -167,6 +167,23 @@ let
   zshHome = homeOn "box" [ "zsh" ];
   noZshHome = homeOn "box" [ ];
 
+  # Alice has no Git profile in the checkout.
+  gitHome =
+    settings:
+    boxHomeWith {
+      imports = [
+        (mkHomeModule {
+          name = "git";
+          file = "home/programs/git/git.nix";
+        } (import ../home/programs/git/git.nix))
+      ];
+      _module.args.username = "alice";
+      dotfiles.programs.git = {
+        enable = true;
+      }
+      // settings;
+    };
+
   # A system module that sets one value, turned on or off.
   systemWith =
     enabled:
@@ -393,6 +410,48 @@ let
         onItsOwnOs = "on";
       };
     };
+    gitWithoutAKeyKeepsSigningOff =
+      let
+        git = (gitHome { }).programs.git;
+      in
+      {
+        expr = {
+          includes = map (entry: baseNameOf entry.path) git.includes;
+          signs = git.iniContent.commit.gpgSign or false;
+          lfs = git.iniContent.filter.lfs.required;
+        };
+        expected = {
+          includes = [ "common.ini" ];
+          signs = false;
+          lfs = true;
+        };
+      };
+    gitWithASignerAndDiffTools =
+      let
+        git =
+          (gitHome {
+            diffTools = true;
+            signingKey = "~/.ssh/test.pub";
+            signingProgram = "/test/signer";
+          }).programs.git;
+      in
+      {
+        expr = {
+          includes = map (entry: baseNameOf entry.path) git.includes;
+          key = git.iniContent.user.signingKey;
+          signer = git.iniContent.gpg.ssh.program;
+          signs = git.iniContent.commit.gpgSign && git.iniContent.tag.gpgSign;
+        };
+        expected = {
+          includes = [
+            "common.ini"
+            "diff-tools.ini"
+          ];
+          key = "~/.ssh/test.pub";
+          signer = "/test/signer";
+          signs = true;
+        };
+      };
     aPlainProgramIsAProgramToo = {
       expr = {
         on = lib.elem nixpkgs.legacyPackages.x86_64-linux.tokei plainHome.home.packages;
