@@ -148,6 +148,28 @@ let
 
   # boxHome with one more module, not wrapped like the fixture programs.
   boxHomeWith = module: (boxEval.extendModules { modules = [ module ]; }).config;
+  checkoutDirectory = directory: (boxHomeWith { dotfiles.directory = directory; }).dotfiles.directory;
+
+  # Read the Git settings through the module system without loading its packages.
+  gitSigning =
+    settings:
+    let
+      git = import ../home/programs/git/git.nix {
+        inherit lib;
+        pkgs = { };
+        config = { };
+        username = "alice";
+        mkSymlink = lib.id;
+      };
+    in
+    (lib.evalModules {
+      modules = [
+        {
+          options.dotfiles.programs.git = git.options;
+          config.dotfiles.programs.git = settings;
+        }
+      ];
+    }).config.dotfiles.programs.git;
 
   # The helpers every home module gets, and the link mkSymlink must make: one
   # out of the store, to `target` in the checkout.
@@ -198,21 +220,26 @@ let
 
   # An expression and the value it must have.
   values = {
-    signingOptionsAcceptNullButNotEmptyStrings =
-      let
-        git = import ../home/programs/git/git.nix {
-          inherit lib;
-          pkgs = { };
-          config = { };
-          username = "alice";
-          mkSymlink = lib.id;
-        };
-        accepts = option: option.type.check null && option.type.check "value" && !option.type.check "";
-      in
-      {
-        expr = accepts git.options.signingKey && accepts git.options.signingProgram;
-        expected = true;
+    signingOptionsAcceptNull = {
+      expr =
+        (gitSigning { signingKey = null; }).signingKey == null && (gitSigning { }).signingProgram == null;
+      expected = true;
+    };
+    signingOptionsKeepSpaces = {
+      expr = gitSigning {
+        signingKey = "~/.ssh/signing key.pub";
+        signingProgram = "/Applications/Signing App/sign";
       };
+      expected = {
+        diffTools = false;
+        signingKey = "~/.ssh/signing key.pub";
+        signingProgram = "/Applications/Signing App/sign";
+      };
+    };
+    aCheckoutBesideTheStore = {
+      expr = checkoutDirectory "${builtins.storeDir}house/dots";
+      expected = "${builtins.storeDir}house/dots";
+    };
     # `nix run nixpkgs#…` in a home uses the nixpkgs the home is built from.
     aHomeNamesItsNixpkgsInTheRegistry = {
       expr = lib.any (
@@ -565,13 +592,53 @@ let
       );
       expectedError.msg = "users\\.alice\\.name' is not of type";
     };
+    aBlankUserName = {
+      expr = check hosts (
+        edit users "alice" (set {
+          name = "\r\n";
+        })
+      );
+      expectedError.msg = "users\\.alice\\.name' is not of type";
+    };
     aRelativeCheckout = {
-      expr = (boxHomeWith { dotfiles.directory = "dots"; }).dotfiles.directory;
+      expr = checkoutDirectory "dots";
       expectedError.msg = "dotfiles\\.directory' is not of type";
     };
     aCheckoutInTheStore = {
-      expr = (boxHomeWith { dotfiles.directory = toString nixpkgs; }).dotfiles.directory;
+      expr = checkoutDirectory (toString nixpkgs);
       expectedError.msg = "dotfiles\\.directory' is not of type";
+    };
+    theStoreRootAsCheckout = {
+      expr = checkoutDirectory builtins.storeDir;
+      expectedError.msg = "dotfiles\\.directory' is not of type";
+    };
+    theStoreRootWithATrailingSlashAsCheckout = {
+      expr = checkoutDirectory "${builtins.storeDir}/";
+      expectedError.msg = "dotfiles\\.directory' is not of type";
+    };
+    anAliasForTheStoreRootAsCheckout = {
+      expr = checkoutDirectory "${builtins.storeDir}/../${baseNameOf builtins.storeDir}";
+      expectedError.msg = "dotfiles\\.directory' is not of type";
+    };
+    aNonStoreObjectUnderTheStoreAsCheckout = {
+      expr = checkoutDirectory "${builtins.storeDir}/.links";
+      expectedError.msg = "dotfiles\\.directory' is not of type";
+    };
+    anEmptySigningKey = {
+      expr = (gitSigning { signingKey = ""; }).signingKey;
+      expectedError.msg = "git\\.signingKey' is not of type";
+    };
+    anEmptySigningProgram = {
+      expr = (gitSigning { signingProgram = ""; }).signingProgram;
+      expectedError.msg = "git\\.signingProgram' is not of type";
+    };
+    aBlankSigningKey = {
+      expr = (gitSigning { signingKey = "\r"; }).signingKey;
+      expectedError.msg = "git\\.signingKey' is not of type";
+    };
+    aBlankSigningProgram = {
+      expr = (gitSigning { signingProgram = "\r\n"; }).signingProgram;
+      expectedError.msg = "git\\.signingProgram' is not of type";
     };
     anEmptyShortcutBinding = {
       expr =
@@ -580,6 +647,17 @@ let
             name = "Terminal";
             command = "ghostty";
             binding = "";
+          };
+        }).dotfiles.programs.gnome.shortcuts.terminal.binding;
+      expectedError.msg = "shortcuts\\.terminal\\.binding' is not of type";
+    };
+    aBlankShortcutBinding = {
+      expr =
+        (boxHomeWith {
+          dotfiles.programs.gnome.shortcuts.terminal = {
+            name = "Terminal";
+            command = "ghostty";
+            binding = "\r\n";
           };
         }).dotfiles.programs.gnome.shortcuts.terminal.binding;
       expectedError.msg = "shortcuts\\.terminal\\.binding' is not of type";
