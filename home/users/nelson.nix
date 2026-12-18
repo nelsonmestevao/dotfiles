@@ -5,7 +5,7 @@
   ...
 }:
 {
-  imports = [ ../profiles/development.nix ];
+  dotfiles.profiles.development = true;
 
   # Desktop Environment
   dotfiles.programs.gnome.enable = enableFor [ "desktop" ];

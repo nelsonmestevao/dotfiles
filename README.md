@@ -177,12 +177,12 @@ a folder's name with `_` to keep drafts or notes there.
 - **`flake.nix`** — declares the flake inputs and passes them on. The code in
   `lib/` turns `config/` into the flake's outputs.
 
-Both users import the optional [development profile](home/profiles/development.nix).
-It uses `lib.mkDefault true` for programs they share on every host. To use the
-profile and turn off one program, add these lines to your user file.
+Both users turn on the optional [development profile](home/profiles/development.nix).
+It enables their shared programs by default. To use the profile and turn off
+one program, set these options in your user file.
 
 ```nix
-imports = [ ../profiles/development.nix ];
+dotfiles.profiles.development = true;
 dotfiles.programs.tokei.enable = false;
 ```
 

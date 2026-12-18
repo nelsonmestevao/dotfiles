@@ -4,7 +4,7 @@
   ...
 }:
 {
-  imports = [ ../profiles/development.nix ];
+  dotfiles.profiles.development = true;
 
   # Window Managers
   dotfiles.programs.aerospace.enable = true;

@@ -7,6 +7,7 @@
 }:
 {
   imports = [
+    ./profiles/development.nix
     ./users/${username}.nix
   ];
 
