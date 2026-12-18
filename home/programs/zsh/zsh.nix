@@ -9,15 +9,12 @@
   # On a machine you reach over SSH, the prompt says which one it is.
   options.showHost = lib.mkEnableOption "the host name in the prompt";
 
-  home.packages = with pkgs; [
-    zsh
-    # Completion for nix-build, nix-shell and the like. Home Manager added it
-    # while its own compinit was on.
-    (lib.lowPrio nix-zsh-completions)
-  ];
+  # Home Manager adds this package when it runs compinit. Add it here
+  # because oh-my-zsh runs compinit below.
+  home.packages = [ (lib.lowPrio pkgs.nix-zsh-completions) ];
 
   home.sessionVariables = {
-    SHELL = "${pkgs.zsh}/bin/zsh";
+    SHELL = "${config.programs.zsh.package}/bin/zsh";
     DOTFILES = config.dotfiles.directory;
     PROMPT_SHOW_HOST = lib.mkIf config.dotfiles.programs.zsh.showHost "1";
   };

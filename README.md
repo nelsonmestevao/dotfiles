@@ -140,10 +140,11 @@ a host name or a user name: it offers a setting, and the user file picks.
 System modules and GNOME extensions take `options` the same way.
 
 If you move the checkout, set `dotfiles.directory` to an absolute path
-outside the Nix store. A user's full name and each GNOME shortcut binding
-must have a value. To leave a Git signing key or program unset, omit the
-setting or use `null`. Empty strings and strings made up of whitespace fail
-evaluation.
+outside the Nix store. In zsh, run `dot` to go to that directory.
+
+A user's full name and each GNOME shortcut binding must have a value. To
+leave a Git signing key or program unset, omit the setting or use `null`.
+Empty strings and strings made up of whitespace fail evaluation.
 
 A setting can also gather things from other programs. GNOME's `shortcuts` is
 one: ghostty adds its own as `dotfiles.programs.gnome.shortcuts.terminal`, and
