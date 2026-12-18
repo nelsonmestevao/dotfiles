@@ -80,8 +80,27 @@ class HomeShellTest(unittest.TestCase):
           let
             flake = builtins.getFlake (toString ./.);
             pkgs = flake.inputs.nixpkgs.legacyPackages.${builtins.currentSystem};
+            stat = pkgs.writeShellScriptBin "stat" ''
+              link="''${!#}"
+              if [[ $link == "''${EXPIRE_DURING_SCAN:-}" ]]; then
+                ${pkgs.coreutils}/bin/unlink "$link" || exit "$?"
+              fi
+              if [[ $link == "''${FAIL_STAT:-}" ]]; then
+                printf 'stat failed for %s\n' "$link" >&2
+                exit 42
+              fi
+              exec ${pkgs.coreutils}/bin/stat "$@"
+            '';
             scripts = import ./home/programs/scripts.nix {
               pkgs = pkgs // {
+                coreutils = pkgs.symlinkJoin {
+                  name = "home-test-coreutils";
+                  paths = [ pkgs.coreutils ];
+                  postBuild = ''
+                    rm "$out/bin/stat"
+                    ln -s ${stat}/bin/stat "$out/bin/stat"
+                  '';
+                };
                 nix = pkgs.writeShellScriptBin "nix" ''
                   printf '%s\n' "$@" > "$HOME/nix-args"
                   printf '1.0  beta'
@@ -152,6 +171,30 @@ class HomeShellTest(unittest.TestCase):
         result = self.helper('hm-diff', FILTER='gen 1')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), ['diff', str(older), str(newer)])
+
+    def test_hm_diff_breaks_timestamp_ties_by_generation_number(self):
+        older = self.generation(9, 100)
+        newer = self.generation(10, 100)
+        result = self.helper('hm-diff')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ['diff', str(older), str(newer)])
+
+    def test_hm_diff_skips_a_generation_removed_during_the_scan(self):
+        older = self.generation(1, 100)
+        gone = self.generation(2, 101)
+        newer = self.generation(3, 102)
+        result = self.helper('hm-diff', EXPIRE_DURING_SCAN=str(gone))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, '')
+        self.assertEqual(result.stdout.splitlines(), ['diff', str(older), str(newer)])
+
+    def test_hm_diff_reports_a_stat_failure_for_an_existing_generation(self):
+        self.generation(1, 100)
+        link = self.generation(2, 101)
+        result = self.helper('hm-diff', FAIL_STAT=str(link))
+        self.assertEqual(result.returncode, 42)
+        self.assertEqual(result.stderr, f'stat failed for {link}\n')
+        self.assertEqual(result.stdout, '')
 
     def test_hm_diff_skips_nvd_if_a_generation_disappears_during_selection(self):
         self.generation(1, 100)

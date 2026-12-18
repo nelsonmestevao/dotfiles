@@ -19,9 +19,16 @@ let
         for link in "$dir"/${prefix}*-link; do
           [[ -e "$link" ]] || continue
           gen=''${link##*/${prefix}}
-          mtime=$(stat -c %Y "$link")
-          printf -v row '%s\t%(%Y-%m-%d %H:%M)T  gen %s\t%s' \
-            "$mtime" "$mtime" "''${gen%-link}" "$link"
+          gen=''${gen%-link}
+          mtime=$(stat -c %Y -- "$link" 2>&1) || {
+            status=$?
+            # A generation can be removed between the existence check and stat.
+            [[ -e "$link" ]] || continue
+            printf '%s\n' "$mtime" >&2
+            exit "$status"
+          }
+          printf -v row '%s\t%s\t%(%Y-%m-%d %H:%M)T  gen %s\t%s' \
+            "$mtime" "$gen" "$mtime" "$gen" "$link"
           rows+=("$row")
         done
         if (( ''${#rows[@]} < 2 )); then
@@ -29,12 +36,12 @@ let
           exit 1
         fi
 
-        # Show newest first, then pass the older link to nvd first.
+        # Show newest first and diff oldest first. Break ties by generation number.
         selection=$(
-          printf '%s\n' "''${rows[@]}" | sort -nr \
-            | fzf --multi --delimiter=$'\t' --with-nth=2 \
+          printf '%s\n' "''${rows[@]}" | sort -t $'\t' -k1,1nr -k2,2nr \
+            | fzf --multi --delimiter=$'\t' --with-nth=3 \
                 --header 'TAB to mark exactly 2, then Enter' \
-            | sort -n | cut -sf3-
+            | sort -t $'\t' -k1,1n -k2,2n | cut -sf4-
         ) || {
           case $? in
             1|130) selection= ;; # No match or cancelled.
