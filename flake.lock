@@ -8,11 +8,11 @@
         "systems": "systems"
       },
       "locked": {
-        "lastModified": 1797465711,
-        "narHash": "sha256-Q1ATjvJN+pK5WSoK0m31IeozF1Bj72/CKhe/3Tksjs0=",
+        "lastModified": 1797600816,
+        "narHash": "sha256-w/dH4Uzt0ypRGBcsXFR01zXPpxtxylFTApEk2jZnuFs=",
         "owner": "sadjow",
         "repo": "claude-code-nix",
-        "rev": "85c53b09f4d05f34b94749c499f33a404c49dfbd",
+        "rev": "699cec21c3ebc9c7f02fbd86d961716dfbcbb38b",
         "type": "github"
       },
       "original": {
@@ -29,11 +29,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797450403,
-        "narHash": "sha256-YNt731U8aV8ON4K8l4DY59sOGSA9PYW+N3igSj7nh7g=",
+        "lastModified": 1797553350,
+        "narHash": "sha256-zse2D+kbeIkct/HmN3JmO23p+xRlrJycw3l4lcgrayQ=",
         "owner": "sadjow",
         "repo": "codex-cli-nix",
-        "rev": "3fd1d73c67c8665a9a4b05aa5cf1baaec06924c2",
+        "rev": "dbc8583e9c36485ce9ffed56653649f141db68d3",
         "type": "github"
       },
       "original": {
@@ -49,11 +49,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797443082,
-        "narHash": "sha256-xHnL+jrBHpC9XhrT9yrnxrP7EWP1QgLOHAGEGxQBTnE=",
+        "lastModified": 1797601756,
+        "narHash": "sha256-eLpr1m6WILbr5T0enNX7trk6e4zHHxF4I6azMB9Bj2Y=",
         "owner": "tomasz-tomczyk",
         "repo": "crit",
-        "rev": "eb63c746984fcc8aa818583c3f97155764355f7b",
+        "rev": "8ff4ad3ad453c2ff36d8a88bcd6adeab7690af88",
         "type": "github"
       },
       "original": {
@@ -214,11 +214,11 @@
     },
     "nixpkgs-unstable": {
       "locked": {
-        "lastModified": 1797314405,
-        "narHash": "sha256-2VVwU8LVi3pCaTKz7EF8w75z/H5ATOS0bn8xeiRgv70=",
+        "lastModified": 1797493581,
+        "narHash": "sha256-HMxPvn+E8xe2pPmMSAfY5wTMsLiTMo8adcwFCTZ0T9A=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "082643466abda56ec087bdb1279e1e1777d9c5ca",
+        "rev": "1e69be93f90631933f1b6cb823bc985c152d2575",
         "type": "github"
       },
       "original": {
@@ -274,11 +274,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797432052,
-        "narHash": "sha256-xi6T3SEvIeb63LYKlRqK76mCpdBSAESwAGQjqtKhurw=",
+        "lastModified": 1797587668,
+        "narHash": "sha256-mBntJlwGtz125ObdT7D1dt9MkJFQIk8tLlWrUXF7gbQ=",
         "owner": "stslex",
         "repo": "orca-nix",
-        "rev": "2da0915eea9e285ae6baf0b9cbac2e05f5128b83",
+        "rev": "77856ad43851a0a77f2e29380fd7abcebe0f6536",
         "type": "github"
       },
       "original": {
