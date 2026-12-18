@@ -63,5 +63,4 @@
   # ── Packages & Virtualisation ────────────────────────────────────────
   dotfiles.modules.docker.enable = true;
   services.flatpak.enable = true;
-  dotfiles.modules.virtualisation.enable = true;
 }
