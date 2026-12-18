@@ -661,8 +661,12 @@ bin/check --same main --why  # what changed since main, and why?
 
 It evaluates both sides at the same time and shows the warnings Nix printed
 for each. A commit never changes, so it keeps the commit's side in
-`.git/check-same` and the next run only evaluates the working tree. For a `nixos-<host>` or `darwin-<host>` check, `--why` compares the
-system derivations, since those checks only evaluate the system.
+`.git/check-same` and the next run only evaluates the working tree. If a
+cache entry is broken, the command evaluates the commit again. A cache
+write failure prints a warning and the comparison still runs.
+
+For a `nixos-<host>` or `darwin-<host>` check, `--why` compares the system
+derivations, since those checks only evaluate the system.
 
 Flakes only see tracked files, so `git add` a new file first. The command
 lists the untracked files it found, whatever their type.
