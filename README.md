@@ -736,9 +736,10 @@ lets it lint, test, check and build without asking.
 skills Claude uses. `dotfiles.programs.codex.personalGuidance` installs the
 personal rule on agent credits and session links. `~/.codex/config.toml` links
 to [`config.toml`](home/programs/codex/config.toml) in this repo, which turns on
-auto-review: a second model answers Codex's approval requests. Codex also saves
-the projects you trust there, so check the diff for private paths before you
-commit it.
+auto-review: a second model answers Codex's approval requests. Its sandbox lets
+commands write in the project and use the network, so only steps past that go
+to the reviewer. Codex also saves the projects you trust there, so check the
+diff for private paths before you commit it.
 
 To stay up to date:
 
