@@ -167,7 +167,6 @@ let
   zshHome = homeOn "box" [ "zsh" ];
   noZshHome = homeOn "box" [ ];
 
-  # Alice has no Git profile in the checkout.
   gitHome =
     settings:
     boxHomeWith {
@@ -177,7 +176,7 @@ let
           file = "home/programs/git/git.nix";
         } (import ../home/programs/git/git.nix))
       ];
-      _module.args.username = "alice";
+      _module.args.user.name = "Alice";
       dotfiles.programs.git = {
         enable = true;
       }
@@ -416,14 +415,25 @@ let
       in
       {
         expr = {
-          includes = map (entry: baseNameOf entry.path) git.includes;
+          inherit (git) includes;
+          inherit (git.iniContent.user) name useConfigOnly;
+          email = git.iniContent.user.email or null;
+          signer = git.iniContent.gpg.ssh.program or null;
           signs = git.iniContent.commit.gpgSign or false;
           lfs = git.iniContent.filter.lfs.required;
+          lfsClean = git.iniContent.filter.lfs.clean;
+          imageDiff = git.iniContent.diff ? image;
         };
         expected = {
-          includes = [ "common.ini" ];
+          includes = [ ];
+          name = "Alice";
+          useConfigOnly = true;
+          email = null;
+          signer = null;
           signs = false;
           lfs = true;
+          lfsClean = "git-lfs clean -- %f";
+          imageDiff = false;
         };
       };
     gitWithASignerAndDiffTools =
@@ -431,25 +441,34 @@ let
         git =
           (gitHome {
             diffTools = true;
+            email = "alice@example.com";
+            emailByDirectory."~/Code/Work/" = "alice@work.example.com";
             signingKey = "~/.ssh/test.pub";
             signingProgram = "/test/signer";
           }).programs.git;
       in
       {
         expr = {
-          includes = map (entry: baseNameOf entry.path) git.includes;
-          key = git.iniContent.user.signingKey;
+          includes = map (entry: { inherit (entry) condition contents; }) git.includes;
+          inherit (git.iniContent.user) email signingKey;
+          inherit (git.iniContent.gpg) format;
           signer = git.iniContent.gpg.ssh.program;
           signs = git.iniContent.commit.gpgSign && git.iniContent.tag.gpgSign;
+          imageDiff = git.iniContent.diff.image.cacheTextconv;
         };
         expected = {
           includes = [
-            "common.ini"
-            "diff-tools.ini"
+            {
+              condition = "gitdir:~/Code/Work/";
+              contents.user.email = "alice@work.example.com";
+            }
           ];
-          key = "~/.ssh/test.pub";
+          email = "alice@example.com";
+          signingKey = "~/.ssh/test.pub";
+          format = "ssh";
           signer = "/test/signer";
           signs = true;
+          imageDiff = true;
         };
       };
     aPlainProgramIsAProgramToo = {

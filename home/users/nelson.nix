@@ -102,15 +102,20 @@
   dotfiles.programs.fd.enable = true;
   dotfiles.programs.figlet.enable = true;
   dotfiles.programs.fzf.enable = true;
-  dotfiles.programs.git.enable = true;
-  # Readable diffs of pictures, documents and spreadsheets, and the tools for
-  # them.
-  dotfiles.programs.git.diffTools = disableFor [ "server" ];
-  # The key that signs commits. A host that isn't named here signs nothing.
-  dotfiles.programs.git.signingKey = valueFor {
-    framework = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINt6s4KNjVHcH0qA0CPKWYPyCTPXkbwXFlfljrToN8b6";
-    thinkpad = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINt6s4KNjVHcH0qA0CPKWYPyCTPXkbwXFlfljrToN8b6";
-    temis = "~/.ssh/id_ed25519.pub";
+  dotfiles.programs.git = {
+    enable = true;
+    email = "nelsonmestevao@proton.me";
+    emailByDirectory = {
+      "~/Code/UMinho/" = "d12733@di.uminho.pt";
+      "~/Code/Marmela/" = "nelson@marmelasoft.com";
+    };
+    diffTools = disableFor [ "server" ];
+    # The key that signs commits. A host that isn't named here signs nothing.
+    signingKey = valueFor {
+      framework = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINt6s4KNjVHcH0qA0CPKWYPyCTPXkbwXFlfljrToN8b6";
+      thinkpad = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINt6s4KNjVHcH0qA0CPKWYPyCTPXkbwXFlfljrToN8b6";
+      temis = "~/.ssh/id_ed25519.pub";
+    };
   };
   dotfiles.programs.git-sim.enable = enableFor [ "framework" ];
   dotfiles.programs.glab.enable = true;
