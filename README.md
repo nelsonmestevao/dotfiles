@@ -93,6 +93,22 @@ inherit
 dotfiles.programs.tokei.enable = lib.mkDefault true;
 ```
 
+`plain.nix` also imports four commands from
+[`home/programs/scripts.nix`](home/programs/scripts.nix). Each has the same
+`enable` option. `writeShellApplication` puts the tools each command needs on
+its `PATH` and runs ShellCheck at build time.
+
+- `pkgversion <package> [ref]` prints the package version at the nixpkgs
+  revision pinned in `flake.lock`. To check another branch, tag or commit,
+  pass it as the second argument, as in `pkgversion hello nixpkgs-unstable`.
+  If `nix eval` fails, `pkgversion` returns its exit code.
+- `hm-diff` compares Home Manager generations and `nixos-diff` compares system
+  generations. Mark two with Tab in fzf and press Enter, or press Esc to
+  cancel quietly. Both commands use [generation-diff.sh](home/programs/generation-diff.sh)
+  to show the changes in `nvd`, older generation first. When timestamps match,
+  the lower generation number comes first.
+- `wake-hades` sends a Wake-on-LAN packet to Hades.
+
 GNOME extensions work the same way. One that is only a package is a name in
 [`home/programs/gnome/extensions/plain.nix`](home/programs/gnome/extensions/plain.nix).
 One with settings has its own folder there.
@@ -693,8 +709,10 @@ the way `bin/format` leaves them ([`lib/formatter.nix`](lib/formatter.nix)).
 `bin/test` runs the tests for `bin/new`, `bin/setup`, `bin/check`, `bin/update`,
 `bin/build`, `bin/rebuild` and CI's planning script, which work in throwaway
 folders and touch nothing else, and for the prompt's mise segment
-(`home/programs/zsh/prompt-mise.zsh`), with a stand-in mise. Pass it unittest's arguments to narrow the
-run, like `bin/test -k hardware`. With no arguments it also runs the Herdr
+(`home/programs/zsh/prompt-mise.zsh`), with a stand-in mise. It also builds
+and tests the packaged scripts. Pass unittest's arguments to narrow the run.
+For example, `bin/test -k HomeShellTest` runs only the tests for the helpers
+in `home/programs/scripts.nix`. With no arguments it also runs the Herdr
 mods' own tests, the `*.test.mjs` files next to their code, even when the Python
 tests fail. The command fails if either suite fails. Interrupting it stops
 the run without starting another suite.
