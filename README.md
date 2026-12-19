@@ -489,11 +489,21 @@ to the program (see [How modules work](#how-modules-work)).
 Home Manager generates the Git config and sets up the Git LFS filters. If
 an existing repository needs the LFS hooks, run `git lfs update` in it.
 
-Git uses the name from `config/users.nix`. Set `dotfiles.programs.git.email`
-in `home/users/<username>.nix`. Use `dotfiles.programs.git.emailByDirectory`
-to select a different email for repositories under a directory. For example,
-`"~/Code/Work/" = "alice@example.com";` applies to repositories below
-`~/Code/Work/`. Git refuses to commit if it cannot find an email.
+Git uses the name from `config/users.nix`. Set your email and override
+individual Git settings in `home/users/<username>.nix`. Each key in
+[`git.nix`](home/programs/git/git.nix) has its own default, so changing
+`alias.st` keeps the other aliases.
+
+```nix
+programs.git.settings = {
+  user.email = "alice@example.com";
+  alias.st = "status --short";
+};
+dotfiles.programs.git.emailByDirectory."~/Code/Work/" = "alice@work.example.com";
+```
+
+Git picks the work email for repositories under `~/Code/Work/`. It refuses
+to commit if it cannot find an email.
 
 Changes to Git settings in Nix take effect at the next Home Manager
 activation. The ignore rules, attributes, allowed signers, and commit

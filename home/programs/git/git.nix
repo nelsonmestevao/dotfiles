@@ -8,14 +8,12 @@
 }:
 let
   inherit (config.dotfiles.programs.git)
-    email
     emailByDirectory
     signingKey
     signingProgram
     diffTools
     ;
   inherit (lib) getExe getExe';
-  hasSigningKey = signingKey != null;
   gitConfigDir = "${config.xdg.configHome}/git";
 
   shellCommand = script: "sh -c ${lib.escapeShellArg script}";
@@ -38,12 +36,6 @@ let
 in
 {
   # ── Settings ──────────────────────────────────────────────────────────
-  options.email = lib.mkOption {
-    type = lib.types.nullOr lib.types.str;
-    default = null;
-    description = "Default Git email. Leave it out to require an email before committing.";
-  };
-
   options.emailByDirectory = lib.mkOption {
     type = lib.types.attrsOf lib.types.str;
     default = { };
@@ -90,27 +82,33 @@ in
       contents.user.email = email;
     }) emailByDirectory;
 
-    settings = {
+    signing = {
+      # Set the SSH format in settings so Git finds ssh-keygen itself.
+      # bin/doctor checks the key when no custom signer is set.
+      format = null;
+      key = signingKey;
+      signByDefault = lib.mkIf (signingKey != null) true;
+    };
+
+    # A user can override one key and keep the rest of the section.
+    settings = lib.mapAttrsRecursive (_: lib.mkDefault) {
       user = {
         inherit (user) name;
         useConfigOnly = true;
-        email = lib.mkIf (email != null) email;
-        signingKey = lib.mkIf hasSigningKey signingKey;
       };
       gpg = {
         format = "ssh";
         ssh = {
           allowedSignersFile = "${gitConfigDir}/allowed_signers";
-          # Leave Git's default ssh-keygen in place so bin/doctor checks the key.
-          program = lib.mkIf (signingProgram != null) signingProgram;
+        }
+        // lib.optionalAttrs (signingProgram != null) {
+          program = signingProgram;
         };
       };
       commit = {
-        gpgSign = lib.mkIf hasSigningKey true;
         verbose = true;
         template = "${gitConfigDir}/commit-template";
       };
-      tag.gpgSign = lib.mkIf hasSigningKey true;
       core = {
         autocrlf = "input";
         editor = "nvim";
