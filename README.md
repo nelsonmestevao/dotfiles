@@ -89,8 +89,8 @@ inherit
   tokei
   ;
 
-# home/users/nelson.nix
-dotfiles.programs.tokei.enable = true;
+# home/profiles/development.nix
+dotfiles.programs.tokei.enable = lib.mkDefault true;
 ```
 
 GNOME extensions work the same way. One that is only a package is a name in
@@ -177,11 +177,21 @@ a folder's name with `_` to keep drafts or notes there.
 - **`flake.nix`** — declares the flake inputs and passes them on. The code in
   `lib/` turns `config/` into the flake's outputs.
 
-Two helpers control what runs where. Both take host names, roles, or a mix:
+Both users turn on the optional [development profile](home/profiles/development.nix).
+It enables their shared programs by default. To use the profile and turn off
+one program, set these options in your user file.
+
+```nix
+dotfiles.profiles.development = true;
+dotfiles.programs.tokei.enable = false;
+```
+
+Keep personal settings and host choices in the user file. Both `enableFor`
+and `disableFor` take host names, roles, or a mix.
 
 ```nix
 # home/users/nelson.nix
-dotfiles.programs.nvim.enable = true;                                 # everywhere
+dotfiles.programs.nushell.enable = true;                              # everywhere
 dotfiles.programs.zed.enable = enableFor [ "desktop" ];               # hosts with the desktop role
 dotfiles.programs.jetbrains.enable = enableFor [ "framework" ];       # only on framework
 dotfiles.programs.herdr-core.enable = enableFor [ "desktop" "temis" ]; # desktops and temis
