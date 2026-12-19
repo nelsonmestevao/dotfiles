@@ -486,9 +486,29 @@ Each user in `config/users.nix` has these fields:
 Modules get the whole entry as `user`. For a value of your own, add a setting
 to the program (see [How modules work](#how-modules-work)).
 
-Your git identity is not in the entry: it's the file
-`home/programs/git/profiles/<username>.ini`, included when it exists. Without
-it, git refuses to commit until you set an email.
+Home Manager generates the Git config and sets up the Git LFS filters. If
+an existing repository needs the LFS hooks, run `git lfs update` in it.
+
+Git uses the name from `config/users.nix`. Set your email and override
+individual Git settings in `home/users/<username>.nix`. Each key in
+[`git.nix`](home/programs/git/git.nix) has its own default, so changing
+`alias.st` keeps the other aliases.
+
+```nix
+programs.git.settings = {
+  user.email = "alice@example.com";
+  alias.st = "status --short";
+};
+dotfiles.programs.git.emailByDirectory."~/Code/Work/" = "alice@work.example.com";
+```
+
+Git picks the work email for repositories under `~/Code/Work/`. It refuses
+to commit if it cannot find an email.
+
+Changes to Git settings in Nix take effect at the next Home Manager
+activation. The ignore rules, attributes, allowed signers, and commit
+template are live links to the checkout. The old INI files stay in the
+checkout for older generations that still include them.
 
 The SSH key that signs your commits is a setting of the git program. Set it in
 your user file with `valueFor`, as the public key or the path of its file. A
