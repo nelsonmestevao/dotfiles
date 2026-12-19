@@ -8,6 +8,7 @@
 }:
 let
   inherit (config.dotfiles.programs.git) signingKey signingProgram diffTools;
+  nonBlankStr = import ../../../lib/nonBlankStr.nix { inherit lib; };
 
   # The user's identity is profiles/<username>.ini, included when it exists.
   profile = "profiles/${username}.ini";
@@ -32,7 +33,7 @@ in
   # ── Settings ──────────────────────────────────────────────────────────
   # Keys differ per machine, so a user file picks one with `valueFor`.
   options.signingKey = lib.mkOption {
-    type = lib.types.nullOr lib.types.str;
+    type = lib.types.nullOr nonBlankStr;
     default = null;
     example = "~/.ssh/id_ed25519.pub";
     description = ''
@@ -42,7 +43,7 @@ in
   };
 
   options.signingProgram = lib.mkOption {
-    type = lib.types.nullOr lib.types.str;
+    type = lib.types.nullOr nonBlankStr;
     default = null;
     example = "/Applications/1Password.app/Contents/MacOS/op-ssh-sign";
     description = ''

@@ -18,6 +18,7 @@
 let
   inherit (lib) mkOption types;
   inherit (import ./roles.nix { inherit lib; }) osOf osRoles rolesAcross;
+  nonBlankStr = import ./nonBlankStr.nix { inherit lib; };
 
   # ── Types ──────────────────────────────────────────────────────────────────
 
@@ -64,7 +65,7 @@ let
 
   userFields = {
     name = mkOption {
-      type = types.str;
+      type = nonBlankStr;
       description = "The user's full name.";
     };
     extraGroups = mkOption {

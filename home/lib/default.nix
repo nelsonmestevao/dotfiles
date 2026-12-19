@@ -32,9 +32,16 @@ let
 in
 {
   options.dotfiles.directory = lib.mkOption {
-    type = lib.types.str;
+    type = lib.types.addCheck lib.types.externalPath (
+      directory:
+      let
+        # Check the path without reading the filesystem on the build machine.
+        normalized = toString (/. + builtins.unsafeDiscardStringContext directory);
+      in
+      normalized != builtins.storeDir && !lib.hasPrefix "${builtins.storeDir}/" normalized
+    );
     default = "${config.home.homeDirectory}/.dotfiles";
-    description = "Path to the dotfiles repository.";
+    description = "Absolute path to the dotfiles checkout outside the Nix store.";
   };
 
   # Every home module can take these two as arguments.

@@ -12,7 +12,7 @@ alias -g N="| nvim +'setlocal buftype=nofile noswapfile' +':0' -"
 
 # ALIASES
 
-alias dot="cd $DOTFILES"
+alias dot='cd -- "$DOTFILES"'
 
 alias ka="killall"
 alias :q="exit"
