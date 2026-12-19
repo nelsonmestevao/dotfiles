@@ -7,7 +7,6 @@ let
   mkSystemModule = import ../system/lib/mkSystemModule.nix;
 in
 lib.nixosSystem {
-  inherit (host) system;
   # `host` is this host's entry in config/hosts.nix; `users` holds the
   # config/users.nix entries of the users it lists.
   specialArgs = {

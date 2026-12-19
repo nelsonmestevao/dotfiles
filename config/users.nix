@@ -12,7 +12,6 @@
     name = "Nelson Estevão";
     extraGroups = [
       "docker"
-      "libvirtd"
       "lpadmin"
       "networkmanager"
       "wheel"

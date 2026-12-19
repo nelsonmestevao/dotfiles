@@ -1,11 +1,22 @@
 {
+  "theme": "auto",
   "attribution": {
     "commit": "",
     "pr": "",
     "sessionUrl": false
   },
   "permissions": {
-    "defaultMode": "auto"
+    "defaultMode": "auto",
+    "deny": [
+      "Read(/.env)",
+      "Read(/.env.local)",
+      "Bash(git * --hard*)",
+      "Bash(git stash drop *)",
+      "Bash(git clean *)",
+      "Bash(git restore *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh api *merge*)"
+    ]
   },
   "model": "opus",
   "worktree": {
@@ -28,11 +39,10 @@
       "effortLevel": "high"
     }
   },
+  "voiceEnabled": true,
   "voice": {
     "enabled": true,
     "mode": "hold"
   },
-  "theme": "auto",
-  "remoteControlAtStartup": true,
-  "voiceEnabled": true
+  "remoteControlAtStartup": true
 }

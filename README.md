@@ -89,8 +89,8 @@ inherit
   tokei
   ;
 
-# home/users/nelson.nix
-dotfiles.programs.tokei.enable = true;
+# home/profiles/development.nix
+dotfiles.programs.tokei.enable = lib.mkDefault true;
 ```
 
 GNOME extensions work the same way. One that is only a package is a name in
@@ -143,6 +143,10 @@ A setting can also gather things from other programs. GNOME's `shortcuts` is
 one: ghostty adds its own as `dotfiles.programs.gnome.shortcuts.terminal`, and
 the GNOME program writes every shortcut to dconf.
 
+Zsh loads the plugins for direnv, Docker Compose, Git, mise, Mix and zoxide
+only where you enable the matching program. Docker controls Docker Compose,
+Elixir controls Mix, and fzf controls fzf-tab.
+
 One rule: a module returns a plain attribute set, with `lib.mkIf` on single
 values inside it. A body wrapped whole in `lib.mkIf` or `lib.mkMerge` stops
 the build with a message that names the module, because the wrapper could not
@@ -177,15 +181,30 @@ a folder's name with `_` to keep drafts or notes there.
 - **`flake.nix`** — declares the flake inputs and passes them on. The code in
   `lib/` turns `config/` into the flake's outputs.
 
-Two helpers control what runs where. Both take host names, roles, or a mix:
+Both users turn on the optional [development profile](home/profiles/development.nix).
+It enables their shared programs by default. To use the profile and turn off
+one program, set these options in your user file.
+
+```nix
+dotfiles.profiles.development = true;
+dotfiles.programs.tokei.enable = false;
+```
+
+Both users also turn on the [desktop profile](home/profiles/desktop.nix) on
+hosts with the `desktop` role. It enables fonts, Ghostty, Herdr App, Mode,
+VS Code, and Zed by default. To skip a program, set its `enable` option to
+`false` in your user file.
+
+Keep personal settings and host choices in the user file. Both `enableFor`
+and `disableFor` take host names, roles, or a mix.
 
 ```nix
 # home/users/nelson.nix
-dotfiles.programs.nvim.enable = true;                                 # everywhere
-dotfiles.programs.zed.enable = enableFor [ "desktop" ];               # hosts with the desktop role
+dotfiles.programs.nushell.enable = true;                              # everywhere
+dotfiles.profiles.desktop = enableFor [ "desktop" ];                  # hosts with the desktop role
 dotfiles.programs.jetbrains.enable = enableFor [ "framework" ];       # only on framework
 dotfiles.programs.herdr-core.enable = enableFor [ "desktop" "temis" ]; # desktops and temis
-dotfiles.programs.vscode.enable = disableFor [ "server" ];            # everywhere except servers
+dotfiles.programs.mpv.enable = disableFor [ "server" ];                # everywhere except servers
 ```
 
 Each host also gets a role for its OS, `"linux"` or `"darwin"`. It comes from
@@ -736,9 +755,10 @@ lets it lint, test, check and build without asking.
 skills Claude uses. `dotfiles.programs.codex.personalGuidance` installs the
 personal rule on agent credits and session links. `~/.codex/config.toml` links
 to [`config.toml`](home/programs/codex/config.toml) in this repo, which turns on
-auto-review: a second model answers Codex's approval requests. Codex also saves
-the projects you trust there, so check the diff for private paths before you
-commit it.
+auto-review: a second model answers Codex's approval requests. Its sandbox lets
+commands write in the project and use the network, so only steps past that go
+to the reviewer. Codex also saves the projects you trust there, so check the
+diff for private paths before you commit it.
 
 To stay up to date:
 

@@ -5,6 +5,9 @@
   ...
 }:
 {
+  dotfiles.profiles.development = true;
+  dotfiles.profiles.desktop = enableFor [ "desktop" ];
+
   # Desktop Environment
   dotfiles.programs.gnome.enable = enableFor [ "desktop" ];
   dotfiles.programs.gnome.extensions = {
@@ -31,27 +34,19 @@
 
   # Shells
   dotfiles.programs.nushell.enable = true;
-  dotfiles.programs.zsh.enable = true;
   dotfiles.programs.zsh.showHost = enableFor [ "server" ];
 
   # Desktop Launchers & App Switchers
   dotfiles.programs.vicinae.enable = enableFor [ "desktop" ];
 
   # Terminals
-  dotfiles.programs.ghostty.enable = enableFor [ "desktop" ];
   dotfiles.programs.wezterm.enable = false;
 
   # Editors & IDEs
-  dotfiles.programs.fonts.enable = enableFor [ "desktop" ];
   dotfiles.programs.jetbrains.enable = enableFor [ "desktop" ];
-  dotfiles.programs.nvim.enable = true;
   dotfiles.programs.tableplus.enable = enableFor [ "desktop" ];
-  dotfiles.programs.vscode.enable = enableFor [ "desktop" ];
-  dotfiles.programs.zed.enable = enableFor [ "desktop" ];
 
   # Programming Languages
-  dotfiles.programs.elixir.enable = true;
-  dotfiles.programs.erlang.enable = true;
   dotfiles.programs.flutter.enable = disableFor [ "server" ];
   dotfiles.programs.golang.enable = true;
   dotfiles.programs.haskell.enable = true;
@@ -73,37 +68,17 @@
 
   # Dev Tools
   dotfiles.programs.ansible.enable = enableFor [ "framework" ];
-  dotfiles.programs.bat.enable = true;
-  dotfiles.programs.bc.enable = true;
   dotfiles.programs.bruno.enable = enableFor [ "desktop" ];
-  dotfiles.programs.btop.enable = true;
   dotfiles.programs.cached-nix-shell.enable = true;
-  dotfiles.programs.claude.enable = true;
   dotfiles.programs.claude.skills = true;
   dotfiles.programs.cloudflared.enable = true;
-  dotfiles.programs.codex.enable = true;
   dotfiles.programs.codex.skills = true;
   dotfiles.programs.codex.personalGuidance = true;
   dotfiles.programs.colima.enable = enableFor [ "darwin" ];
   dotfiles.programs.copilot.enable = true;
-  dotfiles.programs.cpufetch.enable = true;
-  dotfiles.programs.crit.enable = true;
-  dotfiles.programs.ctop.enable = true;
-  dotfiles.programs.curl.enable = true;
   dotfiles.programs.cursor.enable = false;
   dotfiles.programs.devcontainer.enable = true;
-  dotfiles.programs.dig.enable = true;
-  dotfiles.programs.direnv.enable = true;
-  dotfiles.programs.docker.enable = true;
-  dotfiles.programs.dust.enable = true;
-  dotfiles.programs.eva.enable = true;
-  dotfiles.programs.eza.enable = true;
-  dotfiles.programs.fastfetch.enable = true;
-  dotfiles.programs.fd.enable = true;
-  dotfiles.programs.figlet.enable = true;
-  dotfiles.programs.fzf.enable = true;
   dotfiles.programs.git = {
-    enable = true;
     email = "nelsonmestevao@proton.me";
     emailByDirectory = {
       "~/Code/UMinho/" = "d12733@di.uminho.pt";
@@ -118,62 +93,35 @@
     };
   };
   dotfiles.programs.git-sim.enable = enableFor [ "framework" ];
-  dotfiles.programs.glab.enable = true;
-  dotfiles.programs.glow.enable = true;
   dotfiles.programs.gnupg.enable = true;
-  dotfiles.programs.gping.enable = true;
-  dotfiles.programs.grex.enable = true;
   dotfiles.programs.herd.enable = enableFor [
     "desktop"
     "server"
   ];
-  dotfiles.programs.herdr-app.enable = enableFor [ "desktop" ];
   dotfiles.programs.herdr-core.enable = enableFor [
     "desktop"
     "server"
   ];
-  dotfiles.programs.httpie.enable = true;
-  dotfiles.programs.hyperfine.enable = true;
-  dotfiles.programs.jj.enable = true;
-  dotfiles.programs.jq.enable = true;
   dotfiles.programs.k6.enable = true;
   dotfiles.programs.kamal.enable = true;
   dotfiles.programs.lazysql.enable = true;
   dotfiles.programs.lftp.enable = true;
-  dotfiles.programs.mise.enable = true;
-  dotfiles.programs.mode.enable = enableFor [ "desktop" ];
   dotfiles.programs.mysql.enable = false;
   dotfiles.programs.ngrok.enable = true;
-  dotfiles.programs.nix-index.enable = true;
   dotfiles.programs.nix-search-tv.enable = true;
-  dotfiles.programs.onefetch.enable = true;
   dotfiles.programs.opencode.enable = false;
   dotfiles.programs.orca.enable = enableFor [ "desktop" ];
-  dotfiles.programs.ouch.enable = true;
   dotfiles.programs.podman.enable = false;
-  dotfiles.programs.projectionist.enable = true;
   dotfiles.programs.rclone.enable = true;
   dotfiles.programs.restic.enable = true;
-  dotfiles.programs.ripgrep.enable = true;
-  dotfiles.programs.scc.enable = true;
-  dotfiles.programs.shellcheck.enable = true;
-  dotfiles.programs.shfmt.enable = true;
   dotfiles.programs.silicon.enable = true;
-  dotfiles.programs.speedtest.enable = true;
   dotfiles.programs.sqlite.enable = true;
   dotfiles.programs.ssh.enable = true;
   dotfiles.programs.stripe-cli.enable = true;
   dotfiles.programs.terminaltexteffects.enable = true;
   dotfiles.programs.terraform.enable = enableFor [ "framework" ];
-  dotfiles.programs.tldr.enable = true;
-  dotfiles.programs.tokei.enable = true;
-  dotfiles.programs.unzip.enable = true;
   dotfiles.programs.watchman.enable = true;
-  dotfiles.programs.wget.enable = true;
-  dotfiles.programs.yazi.enable = true;
-  dotfiles.programs.yq.enable = true;
   dotfiles.programs.zellij.enable = false;
-  dotfiles.programs.zoxide.enable = true;
 
   # My Scripts
   dotfiles.programs.hm-diff.enable = true;
