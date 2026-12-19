@@ -186,16 +186,21 @@ dotfiles.profiles.development = true;
 dotfiles.programs.tokei.enable = false;
 ```
 
+Both users also turn on the [desktop profile](home/profiles/desktop.nix) on
+hosts with the `desktop` role. It enables fonts, Ghostty, Herdr App, Mode,
+VS Code, and Zed by default. To skip a program, set its `enable` option to
+`false` in your user file.
+
 Keep personal settings and host choices in the user file. Both `enableFor`
 and `disableFor` take host names, roles, or a mix.
 
 ```nix
 # home/users/nelson.nix
 dotfiles.programs.nushell.enable = true;                              # everywhere
-dotfiles.programs.zed.enable = enableFor [ "desktop" ];               # hosts with the desktop role
+dotfiles.profiles.desktop = enableFor [ "desktop" ];                  # hosts with the desktop role
 dotfiles.programs.jetbrains.enable = enableFor [ "framework" ];       # only on framework
 dotfiles.programs.herdr-core.enable = enableFor [ "desktop" "temis" ]; # desktops and temis
-dotfiles.programs.vscode.enable = disableFor [ "server" ];            # everywhere except servers
+dotfiles.programs.mpv.enable = disableFor [ "server" ];                # everywhere except servers
 ```
 
 Each host also gets a role for its OS, `"linux"` or `"darwin"`. It comes from
