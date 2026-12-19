@@ -5,19 +5,14 @@
 }:
 {
   dotfiles.profiles.development = true;
+  dotfiles.profiles.desktop = enableFor [ "desktop" ];
 
   # Window Managers
   dotfiles.programs.aerospace.enable = true;
 
   # Terminals
   dotfiles.programs.cmux.enable = enableFor [ "Remote-Nelson-Estevao" ];
-  dotfiles.programs.ghostty.enable = enableFor [ "desktop" ];
   dotfiles.programs.wezterm.enable = false;
-
-  # Editors & IDEs
-  dotfiles.programs.fonts.enable = enableFor [ "desktop" ];
-  dotfiles.programs.vscode.enable = enableFor [ "desktop" ];
-  dotfiles.programs.zed.enable = enableFor [ "desktop" ];
 
   # Dev Tools
   dotfiles.programs.colima.enable = true;
@@ -35,6 +30,4 @@
     "Remote-Nelson-Estevao" = "/Applications/1Password.app/Contents/MacOS/op-ssh-sign";
   };
   dotfiles.programs.herd.enable = true;
-  dotfiles.programs.herdr-app.enable = enableFor [ "desktop" ];
-  dotfiles.programs.mode.enable = enableFor [ "desktop" ];
 }

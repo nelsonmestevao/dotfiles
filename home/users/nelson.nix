@@ -6,6 +6,7 @@
 }:
 {
   dotfiles.profiles.development = true;
+  dotfiles.profiles.desktop = enableFor [ "desktop" ];
 
   # Desktop Environment
   dotfiles.programs.gnome.enable = enableFor [ "desktop" ];
@@ -39,15 +40,11 @@
   dotfiles.programs.vicinae.enable = enableFor [ "desktop" ];
 
   # Terminals
-  dotfiles.programs.ghostty.enable = enableFor [ "desktop" ];
   dotfiles.programs.wezterm.enable = false;
 
   # Editors & IDEs
-  dotfiles.programs.fonts.enable = enableFor [ "desktop" ];
   dotfiles.programs.jetbrains.enable = enableFor [ "desktop" ];
   dotfiles.programs.tableplus.enable = enableFor [ "desktop" ];
-  dotfiles.programs.vscode.enable = enableFor [ "desktop" ];
-  dotfiles.programs.zed.enable = enableFor [ "desktop" ];
 
   # Programming Languages
   dotfiles.programs.flutter.enable = disableFor [ "server" ];
@@ -96,7 +93,6 @@
     "desktop"
     "server"
   ];
-  dotfiles.programs.herdr-app.enable = enableFor [ "desktop" ];
   dotfiles.programs.herdr-core.enable = enableFor [
     "desktop"
     "server"
@@ -105,7 +101,6 @@
   dotfiles.programs.kamal.enable = true;
   dotfiles.programs.lazysql.enable = true;
   dotfiles.programs.lftp.enable = true;
-  dotfiles.programs.mode.enable = enableFor [ "desktop" ];
   dotfiles.programs.mysql.enable = false;
   dotfiles.programs.ngrok.enable = true;
   dotfiles.programs.nix-search-tv.enable = true;
