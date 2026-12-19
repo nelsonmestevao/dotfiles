@@ -14,54 +14,10 @@ let
         nvd
       ];
       text = ''
-        dir="${dir}"
-        rows=()
-        for link in "$dir"/${prefix}*-link; do
-          [[ -e "$link" ]] || continue
-          gen=''${link##*/${prefix}}
-          gen=''${gen%-link}
-          mtime=$(stat -c %Y -- "$link" 2>&1) || {
-            status=$?
-            # A generation can be removed between the existence check and stat.
-            [[ -e "$link" ]] || continue
-            printf '%s\n' "$mtime" >&2
-            exit "$status"
-          }
-          printf -v row '%s\t%s\t%(%Y-%m-%d %H:%M)T  gen %s\t%s' \
-            "$mtime" "$gen" "$mtime" "$gen" "$link"
-          rows+=("$row")
-        done
-        if (( ''${#rows[@]} < 2 )); then
-          echo "need at least 2 generations in $dir" >&2
-          exit 1
-        fi
-
-        # Show newest first and diff oldest first. Break ties by generation number.
-        selection=$(
-          printf '%s\n' "''${rows[@]}" | sort -t $'\t' -k1,1nr -k2,2nr \
-            | fzf --multi --delimiter=$'\t' --with-nth=3 \
-                --header 'TAB to mark exactly 2, then Enter' \
-            | sort -t $'\t' -k1,1n -k2,2n | cut -sf4-
-        ) || {
-          case $? in
-            1|130) selection= ;; # No match or cancelled.
-            *) exit "$?" ;;
-          esac
-        }
-        mapfile -t picks <<< "$selection"
-        if (( ''${#picks[@]} != 2 )) || [[ "''${picks[0]}" == "''${picks[1]}" ]]; then
-          echo "pick exactly 2 generations"
-          exit 1
-        fi
-        # A generation can be removed while fzf is open.
-        for link in "''${picks[@]}"; do
-          if [[ ! -e "$link" ]]; then
-            echo "generation no longer exists: $link" >&2
-            exit 1
-          fi
-        done
-        nvd diff "''${picks[@]}"
-      '';
+        PROFILE_DIR="${dir}"
+        GENERATION_PREFIX="${prefix}"
+      ''
+      + builtins.readFile ./generation-diff.sh;
     };
 in
 {
