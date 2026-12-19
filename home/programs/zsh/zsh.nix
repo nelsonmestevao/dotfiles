@@ -47,37 +47,40 @@
     plugins = [
       "colored-man-pages"
       "command-not-found"
-      "direnv"
-      "docker-compose"
-      "extract"
+    ]
+    ++ lib.optional config.dotfiles.programs.direnv.enable "direnv"
+    ++ lib.optional config.dotfiles.programs.docker.enable "docker-compose"
+    ++ [ "extract" ]
+    ++ lib.optionals config.dotfiles.programs.git.enable [
       "git"
       "gitignore"
-      "mise"
-      "mix"
-      "zoxide"
-    ];
+    ]
+    ++ lib.optional config.dotfiles.programs.mise.enable "mise"
+    ++ lib.optional config.dotfiles.programs.elixir.enable "mix"
+    ++ lib.optional config.dotfiles.programs.zoxide.enable "zoxide";
   };
   # fzf-tab must come after compinit and before the plugins that wrap widgets.
-  programs.zsh.plugins = [
-    {
+  programs.zsh.plugins =
+    lib.optional config.dotfiles.programs.fzf.enable {
       name = "fzf-tab";
       src = "${pkgs.zsh-fzf-tab}/share/fzf-tab";
     }
-    {
-      name = "zsh-autopair";
-      src = "${pkgs.zsh-autopair}/share/zsh/zsh-autopair";
-      file = "autopair.zsh";
-    }
-    {
-      name = "zsh-autosuggestions";
-      src = "${pkgs.zsh-autosuggestions}/share/zsh-autosuggestions";
-    }
-    {
-      name = "powerlevel10k";
-      src = "${pkgs.zsh-powerlevel10k}/share/zsh-powerlevel10k";
-      file = "powerlevel10k.zsh-theme";
-    }
-  ];
+    ++ [
+      {
+        name = "zsh-autopair";
+        src = "${pkgs.zsh-autopair}/share/zsh/zsh-autopair";
+        file = "autopair.zsh";
+      }
+      {
+        name = "zsh-autosuggestions";
+        src = "${pkgs.zsh-autosuggestions}/share/zsh-autosuggestions";
+      }
+      {
+        name = "powerlevel10k";
+        src = "${pkgs.zsh-powerlevel10k}/share/zsh-powerlevel10k";
+        file = "powerlevel10k.zsh-theme";
+      }
+    ];
   programs.zsh.syntaxHighlighting.enable = true;
 
   programs.zsh.initContent = lib.mkMerge [
