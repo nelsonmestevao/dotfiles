@@ -18,8 +18,8 @@
   dotfiles.programs.claude.skills = true;
   dotfiles.programs.colima.enable = true;
   dotfiles.programs.cursor.enable = true;
+  programs.git.settings.user.email = "nelson.estevao@remote.com";
   dotfiles.programs.git = {
-    email = "nelson.estevao@remote.com";
     diffTools = true;
     # 1Password on this Mac holds the key that signs commits, and signs with
     # it. A host that isn't named here signs nothing.
