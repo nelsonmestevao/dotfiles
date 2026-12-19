@@ -76,8 +76,8 @@
   dotfiles.programs.copilot.enable = true;
   dotfiles.programs.cursor.enable = false;
   dotfiles.programs.devcontainer.enable = true;
+  programs.git.settings.user.email = "nelsonmestevao@proton.me";
   dotfiles.programs.git = {
-    email = "nelsonmestevao@proton.me";
     emailByDirectory = {
       "~/Code/UMinho/" = "d12733@di.uminho.pt";
       "~/Code/Marmela/" = "nelson@marmelasoft.com";

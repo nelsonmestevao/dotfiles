@@ -213,18 +213,23 @@ let
   noZshHome = homeOn "box" [ ];
 
   gitHome =
-    settings:
+    profile:
     boxHomeWith {
-      imports = [ (realProgram "git") ];
+      imports = [
+        (realProgram "git")
+        profile
+      ];
       _module.args.user.name = "Alice";
-      dotfiles.programs.git = {
-        enable = true;
-      }
-      // settings;
+      dotfiles.programs.git.enable = true;
     };
-  gitSigning = settings: {
-    inherit ((gitHome settings).dotfiles.programs.git) signingKey signingProgram diffTools;
-  };
+  gitSigning =
+    settings:
+    let
+      home = gitHome { dotfiles.programs.git = settings; };
+    in
+    {
+      inherit (home.dotfiles.programs.git) signingKey signingProgram diffTools;
+    };
 
   # A system module that sets one value, turned on or off.
   systemWith =
@@ -647,11 +652,13 @@ let
       let
         git =
           (gitHome {
-            diffTools = true;
-            email = "alice@example.com";
-            emailByDirectory."~/Code/Work/" = "alice@work.example.com";
-            signingKey = "~/.ssh/test.pub";
-            signingProgram = "/test/signer";
+            programs.git.settings.user.email = "alice@example.com";
+            dotfiles.programs.git = {
+              diffTools = true;
+              emailByDirectory."~/Code/Work/" = "alice@work.example.com";
+              signingKey = "~/.ssh/test.pub";
+              signingProgram = "/test/signer";
+            };
           }).programs.git;
       in
       {
