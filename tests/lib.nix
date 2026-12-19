@@ -156,27 +156,6 @@ let
   boxHomeWith = module: (boxEval.extendModules { modules = [ module ]; }).config;
   checkoutDirectory = directory: (boxHomeWith { dotfiles.directory = directory; }).dotfiles.directory;
 
-  # Read the Git settings through the module system without loading its packages.
-  gitSigning =
-    settings:
-    let
-      git = import ../home/programs/git/git.nix {
-        inherit lib;
-        pkgs = { };
-        config = { };
-        username = "alice";
-        mkSymlink = lib.id;
-      };
-    in
-    (lib.evalModules {
-      modules = [
-        {
-          options.dotfiles.programs.git = git.options;
-          config.dotfiles.programs.git = settings;
-        }
-      ];
-    }).config.dotfiles.programs.git;
-
   # The helpers every home module gets, and the link mkSymlink must make: one
   # out of the store, to `target` in the checkout.
   inherit (boxEval._module.args) checkoutPath mkSymlink;
@@ -233,22 +212,19 @@ let
   zshHome = zshWith (zshTools ++ hookPrograms);
   noZshHome = homeOn "box" [ ];
 
-  # Alice has no Git profile in the checkout.
   gitHome =
     settings:
     boxHomeWith {
-      imports = [
-        (mkHomeModule {
-          name = "git";
-          file = "home/programs/git/git.nix";
-        } (import ../home/programs/git/git.nix))
-      ];
-      _module.args.username = "alice";
+      imports = [ (realProgram "git") ];
+      _module.args.user.name = "Alice";
       dotfiles.programs.git = {
         enable = true;
       }
       // settings;
     };
+  gitSigning = settings: {
+    inherit ((gitHome settings).dotfiles.programs.git) signingKey signingProgram diffTools;
+  };
 
   # A system module that sets one value, turned on or off.
   systemWith =
@@ -646,14 +622,25 @@ let
       in
       {
         expr = {
-          includes = map (entry: baseNameOf entry.path) git.includes;
+          inherit (git) includes;
+          inherit (git.iniContent.user) name useConfigOnly;
+          email = git.iniContent.user.email or null;
+          signer = git.iniContent.gpg.ssh.program or null;
           signs = git.iniContent.commit.gpgSign or false;
           lfs = git.iniContent.filter.lfs.required;
+          lfsClean = git.iniContent.filter.lfs.clean;
+          imageDiff = git.iniContent.diff ? image;
         };
         expected = {
-          includes = [ "common.ini" ];
+          includes = [ ];
+          name = "Alice";
+          useConfigOnly = true;
+          email = null;
+          signer = null;
           signs = false;
           lfs = true;
+          lfsClean = "git-lfs clean -- %f";
+          imageDiff = false;
         };
       };
     gitWithASignerAndDiffTools =
@@ -661,25 +648,34 @@ let
         git =
           (gitHome {
             diffTools = true;
+            email = "alice@example.com";
+            emailByDirectory."~/Code/Work/" = "alice@work.example.com";
             signingKey = "~/.ssh/test.pub";
             signingProgram = "/test/signer";
           }).programs.git;
       in
       {
         expr = {
-          includes = map (entry: baseNameOf entry.path) git.includes;
-          key = git.iniContent.user.signingKey;
+          includes = map (entry: { inherit (entry) condition contents; }) git.includes;
+          inherit (git.iniContent.user) email signingKey;
+          inherit (git.iniContent.gpg) format;
           signer = git.iniContent.gpg.ssh.program;
           signs = git.iniContent.commit.gpgSign && git.iniContent.tag.gpgSign;
+          imageDiff = git.iniContent.diff.image.cacheTextconv;
         };
         expected = {
           includes = [
-            "common.ini"
-            "diff-tools.ini"
+            {
+              condition = "gitdir:~/Code/Work/";
+              contents.user.email = "alice@work.example.com";
+            }
           ];
-          key = "~/.ssh/test.pub";
+          email = "alice@example.com";
+          signingKey = "~/.ssh/test.pub";
+          format = "ssh";
           signer = "/test/signer";
           signs = true;
+          imageDiff = true;
         };
       };
     aPlainProgramIsAProgramToo = {

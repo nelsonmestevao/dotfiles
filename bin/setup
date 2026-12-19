@@ -298,7 +298,7 @@ def setup_user(username, args):
     }
     apply_files(files, {USERS_FILE: original}, {USERS_FILE: users | {username: entry}})
     print(f"{paint('✓', GREEN)} User '{username}' created; new file staged, config edit left unstaged.")
-    print(f'  Put your git identity in home/programs/git/profiles/{username}.ini.')
+    print(f'  Set dotfiles.programs.git.email in home/users/{username}.nix.')
     print(f"  Add the user to an existing host's users list in {HOSTS_FILE},")
     print(f'  or create a host with bin/setup host <hostname> --users={username}.')
 
