@@ -103,9 +103,10 @@ its `PATH` and runs ShellCheck at build time.
   pass it as the second argument, as in `pkgversion hello nixpkgs-unstable`.
   If `nix eval` fails, `pkgversion` returns its exit code.
 - `hm-diff` compares Home Manager generations and `nixos-diff` compares system
-  generations. Mark two with Tab in fzf and press Enter. `nvd` shows what
-  changed from the older generation to the newer one. When two generations
-  have the same timestamp, the lower generation number comes first in the diff.
+  generations. Mark two with Tab in fzf and press Enter, or press Esc to
+  cancel quietly. Both commands use [generation-diff.sh](home/programs/generation-diff.sh)
+  to show the changes in `nvd`, older generation first. When timestamps match,
+  the lower generation number comes first.
 - `wake-hades` sends a Wake-on-LAN packet to Hades.
 
 GNOME extensions work the same way. One that is only a package is a name in

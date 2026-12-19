@@ -93,13 +93,9 @@ class HomeShellTest(unittest.TestCase):
             '';
             scripts = import ./home/programs/scripts.nix {
               pkgs = pkgs // {
-                coreutils = pkgs.symlinkJoin {
+                coreutils = pkgs.buildEnv {
                   name = "home-test-coreutils";
-                  paths = [ pkgs.coreutils ];
-                  postBuild = ''
-                    rm "$out/bin/stat"
-                    ln -s ${stat}/bin/stat "$out/bin/stat"
-                  '';
+                  paths = [ (pkgs.lib.hiPrio stat) pkgs.coreutils ];
                 };
                 nix = pkgs.writeShellScriptBin "nix" ''
                   printf '%s\n' "$@" > "$HOME/nix-args"
@@ -214,10 +210,21 @@ class HomeShellTest(unittest.TestCase):
                 self.assertIn('need at least 2 generations', result.stderr)
                 self.assertEqual(result.stdout, '')
 
-    def test_hm_diff_rejects_cancel_and_wrong_number_of_picks(self):
+    def test_hm_diff_exits_quietly_on_cancel_or_no_match(self):
+        self.generation(1, 100)
+        self.generation(2, 101)
+        for query, status in [('cancel', 130), ('no match', 1)]:
+            with self.subTest(query=query):
+                result = self.helper('hm-diff', FILTER=query)
+                self.assertEqual(result.returncode, status)
+                self.assertEqual(result.stdout, '')
+                self.assertEqual(result.stderr, '')
+
+    def test_hm_diff_rejects_the_wrong_number_of_picks(self):
         for number in (1, 2, 3):
             self.generation(number, 100 + number)
-        for query in ('cancel', 'no match', 'gen 1', ''):
+        # fzf's noninteractive filter can return more than two matches.
+        for query in ('gen 1', ''):
             with self.subTest(query=query):
                 result = self.helper('hm-diff', FILTER=query)
                 self.assertEqual(result.returncode, 1)
