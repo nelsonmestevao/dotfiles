@@ -172,7 +172,6 @@ let
 
   # Give the real zsh module its switches without installing the tools.
   zshTools = [
-    "direnv"
     "docker"
     "git"
     "mise"
@@ -504,7 +503,6 @@ let
           all = [
             "colored-man-pages"
             "command-not-found"
-            "direnv"
             "docker-compose"
             "extract"
             "git"

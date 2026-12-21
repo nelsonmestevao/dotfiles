@@ -49,7 +49,6 @@
       "colored-man-pages"
       "command-not-found"
     ]
-    ++ lib.optional config.dotfiles.programs.direnv.enable "direnv"
     ++ lib.optional config.dotfiles.programs.docker.enable "docker-compose"
     ++ [ "extract" ]
     ++ lib.optionals config.dotfiles.programs.git.enable [
