@@ -118,18 +118,21 @@ One with settings has its own folder there.
 A module that only runs on one OS says so with `platforms = [ "linux" ]` or
 `[ "darwin" ]`, next to its config. Turning it on for a host on the other OS
 stops the build with a message that names the host, instead of failing deep
-inside a package build. Most modules run everywhere and leave it out.
+inside a package build. Most modules run everywhere and leave it out. A module that runs on both but
+differs a little, like a package only one OS needs, takes the `isDarwin` or
+`isLinux` argument.
 
 A program can also offer **settings** beside `enable`. It declares each one
-with `options.<setting>`, next to its config, and reads it from
-`config.dotfiles.programs.<name>.<setting>`. A user file sets it, with
+with `options.<setting>`, next to its config, and reads it as
+`cfg.<setting>`: the wrapper hands each module its own settings as `cfg`. A
+user file sets it, with
 `enableFor` for the exceptions:
 
 ```nix
 # home/programs/zsh/zsh.nix
 options.showHost = lib.mkEnableOption "the host name in the prompt";
 
-home.sessionVariables.PROMPT_SHOW_HOST = lib.mkIf config.dotfiles.programs.zsh.showHost "1";
+home.sessionVariables.PROMPT_SHOW_HOST = lib.mkIf cfg.showHost "1";
 
 # home/users/nelson.nix
 dotfiles.programs.zsh.showHost = enableFor [ "server" ];

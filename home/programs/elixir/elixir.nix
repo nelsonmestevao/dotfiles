@@ -2,6 +2,8 @@
   config,
   lib,
   pkgs,
+  isDarwin,
+  isLinux,
   mkSymlink,
   ...
 }:
@@ -13,7 +15,7 @@ let
   # Nothing can tell when this may go, because it skips every test: try
   # without it after nixpkgs bumps weasyprint.
   weasyprint =
-    if pkgs.stdenv.hostPlatform.isDarwin then
+    if isDarwin then
       pkgs.python313Packages.weasyprint.overridePythonAttrs (_old: {
         doCheck = false;
       })
@@ -55,7 +57,7 @@ in
         ${pkgs.elixir}/bin/elixir "$TMP"
       '')
     ]
-    ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+    ++ lib.optionals isLinux [
       ## system utils (linux only)
       pkgs.inotify-tools
     ];

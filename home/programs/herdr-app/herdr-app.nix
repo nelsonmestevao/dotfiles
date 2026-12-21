@@ -2,13 +2,12 @@
   config,
   lib,
   pkgs,
+  isDarwin,
   mkSymlink,
   checkoutPath,
   ...
 }:
 let
-  isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
-
   # Every folder in mods/ is copied, and every file in layouts/ is linked into
   # ~/.config/herdr-app/layouts, so deleting one is enough to drop it.
   # main-mods and most mods are mine. call, chat, pasture, threads and the

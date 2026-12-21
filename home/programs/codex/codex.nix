@@ -1,5 +1,5 @@
 {
-  config,
+  cfg,
   lib,
   pkgs,
   mkSymlink,
@@ -14,12 +14,12 @@
   # Link only the shared skills so the user can still install others here.
   home.file = lib.mkMerge [
     { ".codex/config.toml" = mkSymlink ./config.toml; }
-    (lib.mkIf config.dotfiles.programs.codex.skills {
+    (lib.mkIf cfg.skills {
       ".agents/skills/hc" = mkSymlink ../claude/skills/hc;
       ".agents/skills/plain-language-writing" = mkSymlink ../claude/skills/plain-language-writing;
       ".agents/skills/scripting-conventions" = mkSymlink ../claude/skills/scripting-conventions;
     })
-    (lib.mkIf config.dotfiles.programs.codex.personalGuidance {
+    (lib.mkIf cfg.personalGuidance {
       ".codex/AGENTS.md" = mkSymlink ./AGENTS.md;
     })
   ];

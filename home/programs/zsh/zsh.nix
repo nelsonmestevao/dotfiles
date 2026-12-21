@@ -1,4 +1,5 @@
 {
+  cfg,
   config,
   lib,
   pkgs,
@@ -19,7 +20,7 @@
   home.sessionVariables = {
     SHELL = "${pkgs.zsh}/bin/zsh";
     DOTFILES = config.dotfiles.directory;
-    PROMPT_SHOW_HOST = lib.mkIf config.dotfiles.programs.zsh.showHost "1";
+    PROMPT_SHOW_HOST = lib.mkIf cfg.showHost "1";
   };
 
   programs.zsh.enable = true;

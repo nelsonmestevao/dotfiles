@@ -20,8 +20,10 @@ to work here safely.
 - `home/programs/<name>/<name>.nix`: one Home Manager program per folder,
   wrapped by `home/lib/mkHomeModule.nix`. It adds the
   `dotfiles.programs.<name>.enable` option. A module adds its own settings
-  with `options.<setting>`. Every home module can take the `mkSymlink` and
-  `checkoutPath` arguments, from `home/lib/default.nix`.
+  with `options.<setting>` and reads them as `cfg.<setting>`. Every home
+  module can take the `mkSymlink` and `checkoutPath` arguments, from
+  `home/lib/default.nix`, and `isDarwin` and `isLinux`, from
+  `lib/mkHomeConfig.nix`.
 - `home/users/<username>.nix`: which programs a user gets, and where.
 - `system/modules/{nixos,darwin}/<name>/<name>.nix`: system modules, with
   `dotfiles.modules.<name>.enable`. A single NixOS option needs no module:

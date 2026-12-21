@@ -99,6 +99,7 @@ let
 
   importModules = import ../lib/importModules.nix { inherit lib; };
   mkHomeModule = import ../home/lib/mkHomeModule.nix;
+  mkGnomeExtensionModule = import ../home/lib/mkGnomeExtensionModule.nix;
   mkSystemModule = import ../system/lib/mkSystemModule.nix;
 
   # The fixture programs, by the folder importModules finds them in.
@@ -116,7 +117,13 @@ let
     in
     home-manager.lib.homeManagerConfiguration {
       inherit pkgs;
-      extraSpecialArgs = { inherit hostname; };
+      # As lib/mkHomeConfig.nix gives them, so a real program that is a
+      # fixture (zsh, gnome) can name them.
+      extraSpecialArgs = {
+        inherit hostname;
+        isDarwin = isMac host.system;
+        isLinux = !isMac host.system;
+      };
       modules = [
         ../home/lib
         {
@@ -379,6 +386,85 @@ let
           dotfiles.programs.greeter.enable = true;
         }).home.sessionVariables.GREETING;
       expected = "hello";
+    };
+    # A program reads its own settings as `cfg`, which its wrapper gives it.
+    aProgramReadsItsSettingsAsCfg = {
+      expr =
+        (boxHomeWith {
+          imports = [
+            (mkHomeModule
+              {
+                name = "greeter";
+                file = "tests/lib.nix";
+              }
+              (
+                { lib, cfg, ... }: {
+                  options.greeting = lib.mkOption {
+                    type = lib.types.str;
+                    default = "hi";
+                  };
+                  home.sessionVariables.GREETING = cfg.greeting;
+                }
+              )
+            )
+          ];
+          dotfiles.programs.greeter = {
+            enable = true;
+            greeting = "hello";
+          };
+        }).home.sessionVariables.GREETING;
+      expected = "hello";
+    };
+    # So does a GNOME extension.
+    anExtensionReadsItsSettingsAsCfg = {
+      expr =
+        (boxHomeWith {
+          imports = [
+            (mkGnomeExtensionModule
+              {
+                name = "greeter";
+                file = "tests/lib.nix";
+              }
+              (
+                {
+                  lib,
+                  pkgs,
+                  cfg,
+                  ...
+                }:
+                {
+                  package = pkgs.hello;
+                  options.greeting = lib.mkOption {
+                    type = lib.types.str;
+                    default = "hi";
+                  };
+                  dconf.settings."test/greeter".greeting = cfg.greeting;
+                }
+              )
+            )
+          ];
+          dotfiles.programs.gnome.enable = true;
+          dotfiles.programs.gnome.extensions.greeter = {
+            enable = true;
+            greeting = "hello";
+          };
+        }).dconf.settings."test/greeter".greeting;
+      expected = "hello";
+    };
+    # Every home knows its OS, from its host's system.
+    everyHomeKnowsItsOs = {
+      expr = {
+        inherit (onBox) isDarwin isLinux;
+        mac = { inherit (onMac) isDarwin isLinux; };
+      };
+      expected = {
+        isDarwin = false;
+        isLinux = true;
+        mac = {
+          isDarwin = true;
+          isLinux = false;
+        };
+      };
     };
     # The stray notes.md and the `_draft` folder are left out.
     modulesAreFoundByFolder = {
