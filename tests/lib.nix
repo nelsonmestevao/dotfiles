@@ -177,7 +177,6 @@ let
     "git"
     "mise"
     "elixir"
-    "zoxide"
     "fzf"
   ];
   zshWith =
@@ -512,7 +511,6 @@ let
             "gitignore"
             "mise"
             "mix"
-            "zoxide"
           ];
         };
       };
