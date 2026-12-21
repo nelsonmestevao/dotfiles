@@ -89,6 +89,20 @@ Mac) can't run there: ask me to run it and paste the output back.
   string, and keep the file in the program's folder. The file must exist in
   this repo, or the build fails. These are real links into this repo, so an
   edit takes effect on my live machine right away, with no rebuild.
+- **Use Home Manager's module when the program has one.** Turn on
+  `programs.<name>`: it installs the package and adds the shell hook, and
+  only where the program is on (`home/programs/tldr/tldr.nix` does this).
+  Your own aliases stay in `home.shellAliases`.
+  - Put config in Nix (`settings`, `config`) when it is short and I rarely
+    edit it. A rebuild for those edits is fine.
+  - Keep `mkSymlink` when the file is long, I edit it often, or an app or
+    `mode` writes to it. `mode` edits `home/programs/vscode/settings.json`,
+    `home/programs/zed/settings.json` and `home/programs/ghostty/config` in
+    the checkout, so those stay links.
+  - Turn off what the module adds that you didn't ask for (like eza's `ls`
+    aliases), and say why in a comment.
+  - If an oh-my-zsh plugin in `home/programs/zsh/zsh.nix` gave the hook,
+    remove the plugin, so the hook loads once.
 - **An activation script that reads from the repo uses `checkoutPath ./path`**,
   quoted with `lib.escapeShellArg`. It gives the file's place in the checkout
   and has the same checks as `mkSymlink`. Don't build the path from
