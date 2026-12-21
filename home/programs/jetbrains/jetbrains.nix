@@ -5,7 +5,7 @@
 }:
 {
   home.packages = with pkgs; [
-    jetbrains.datagrip
+    datagrip
   ];
 
   home.file.".ideavimrc" = mkSymlink ./ideavimrc;
