@@ -115,6 +115,14 @@ One with settings has its own folder there.
 > xdg.configFile."ghostty/config".source = ./config;
 > ```
 
+When Home Manager has a module for a program, the program's module uses it:
+`programs.<name>.enable = true` installs the package and adds the shell hook,
+only where the program is on. Short config that rarely changes goes in Nix,
+with the module's `settings` or `config`, and needs a rebuild to change. A
+long file, one I edit often, or one that an app or `mode` writes to stays a
+link made with `mkSymlink`. `mode` writes to the VS Code and Zed
+`settings.json` and to Ghostty's `config`, so those stay links.
+
 A module that only runs on one OS says so with `platforms = [ "linux" ]` or
 `[ "darwin" ]`, next to its config. Turning it on for a host on the other OS
 stops the build with a message that names the host, instead of failing deep
