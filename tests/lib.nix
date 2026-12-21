@@ -174,7 +174,6 @@ let
   zshTools = [
     "docker"
     "git"
-    "mise"
     "elixir"
     "fzf"
   ];
@@ -507,7 +506,6 @@ let
             "extract"
             "git"
             "gitignore"
-            "mise"
             "mix"
           ];
         };
