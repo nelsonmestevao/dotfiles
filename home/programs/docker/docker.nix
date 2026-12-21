@@ -8,7 +8,6 @@
   home.packages =
     with pkgs;
     [
-      cup-docker
       docker-buildx
       docker-compose
       dockerfmt
