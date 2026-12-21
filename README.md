@@ -829,7 +829,7 @@ bin/update --save  # update the flake inputs and commit flake.lock
 bin/rebuild        # switch to the new versions
 ```
 
-To move to a new NixOS release, bump `26.05` in `flake.nix`. Then run
+To move to a new NixOS release, bump `26.11` in `flake.nix`. Then run
 `bin/rebuild os --boot` and reboot, so services don't hang while they restart.
 
 ## 🍎 macOS / nix-darwin
