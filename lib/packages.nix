@@ -29,7 +29,6 @@ let
   # it there.
   overriddenPackages = {
     inherit (pkgs) herdr-app;
-    inherit (pkgs.gnomeExtensions) wiggle;
   };
 
   runsHere = lib.meta.availableOn pkgs.stdenv.hostPlatform;

@@ -673,7 +673,6 @@ version and the hash in place:
 | git-sim | `nix-update --flake git-sim` | The skia-python wheels and git-dummy are pinned inside the file. |
 | projectionist | `nix-update --flake projectionist --version=branch=globs-ordering-global-config --src-only` | Regenerate `Cargo.lock` with `cargo generate-lockfile` in a checkout of the new commit. |
 | glocalsend | `nix-update --flake glocalsend --version=branch`, on a Linux machine | It has a second hash, for its dependencies. |
-| wiggle | Edit `rev` and `hash` in `config/overlays.nix`. | |
 | herdr-app | It comes from a flake input, so `bin/update` moves it. | |
 | Material icons (Herdr's file tree) | Edit the version and `hash` in `home/programs/herdr-app/herdr-app.nix`. | Make `icons.js` again for the new version, in the `filetree` mod. |
 
