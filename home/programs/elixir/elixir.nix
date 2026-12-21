@@ -54,7 +54,7 @@ in
         inblock { print }
         ' "$FILE" > "$TMP"
 
-        ${pkgs.elixir}/bin/elixir "$TMP"
+        ${pkgs.beamPackages.elixir}/bin/elixir "$TMP"
       '')
     ]
     ++ lib.optionals isLinux [
