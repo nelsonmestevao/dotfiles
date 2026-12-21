@@ -11,7 +11,7 @@ pkgs: with pkgs.gnomeExtensions; {
     just-perfection
     printers
     vitals
-    wiggle
+    wiggly
     ;
 
   # Newer than the ones in nixpkgs stable. caffeine needs v59 at least, for

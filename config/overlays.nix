@@ -12,14 +12,6 @@ inputs:
 let
   # A flake's own package for this system, for a flake that has no overlay.
   fromFlake = prev: name: inputs.${name}.packages.${prev.stdenv.hostPlatform.system}.default;
-
-  # True once nixpkgs has a copy of a GNOME extension made for the GNOME
-  # version it ships. `gnomeExtensions` also holds copies made for older GNOME
-  # versions, so finding one there proves nothing.
-  madeForThisGnome =
-    prev: extension:
-    (prev."gnome${prev.lib.versions.major prev.gnome-shell.version}Extensions" or { })
-      ? ${extension.extensionUuid};
 in
 [
   # `pkgs.expiry`: the helpers that make an override say when it can go.
@@ -55,27 +47,6 @@ in
     # NixOS and home-manager modules use `pkgs.vicinae`, so there's one name
     # for it.
     vicinae = fromFlake prev "vicinae";
-  })
-  (final: prev: {
-    gnomeExtensions = prev.gnomeExtensions // {
-      # GNOME 49/50 support while waiting for upstream PR #33 to be merged
-      # https://github.com/mechtifs/wiggle/pull/33
-      wiggle =
-        final.expiry.expiresWhen (madeForThisGnome prev prev.gnomeExtensions.wiggle)
-          "nixpkgs has a wiggle made for this GNOME Shell now. Drop the wiggle override in config/overlays.nix."
-          (
-            prev.gnomeExtensions.wiggle.overrideAttrs (_: {
-              version = "5-unstable-2026-05-05";
-
-              src = prev.fetchFromGitHub {
-                owner = "nicolas-farrie";
-                repo = "wiggle";
-                rev = "894f1f7b99b53937e41b292ac6cc2dc1c56657e9";
-                hash = "sha256-AjXqZg4plvSKjJ4yPgIVUGfPL08vih9teHO/nB9bayY=";
-              };
-            })
-          );
-    };
   })
   (_final: prev: {
     unstable = import inputs.nixpkgs-unstable {

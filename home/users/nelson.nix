@@ -27,7 +27,7 @@
     vitals.enable = true;
     wake-on-lan.enable = true;
     wallpaper-slideshow.enable = true;
-    wiggle.enable = true;
+    wiggly.enable = true;
   };
 
   dotfiles.programs.hyprland.enable = false;
