@@ -55,7 +55,6 @@
       "git"
       "gitignore"
     ]
-    ++ lib.optional config.dotfiles.programs.mise.enable "mise"
     ++ lib.optional config.dotfiles.programs.elixir.enable "mix";
   };
   # fzf-tab must come after compinit and before the plugins that wrap widgets.
@@ -91,7 +90,7 @@
       fi
     '')
     # zshrc is sourced from the checkout, so an edit takes effect in a new
-    # shell. It runs before oh-my-zsh (800), so the mise plugin wraps the
+    # shell. It runs before oh-my-zsh and mise's hook, so they wrap the
     # command-not-found handler in handlers.zsh.
     (lib.mkOrder 790 "source ${lib.escapeShellArg (checkoutPath ./zshrc)}")
     # Start in the folder set with `chwd`, if there is one. This runs after

@@ -154,8 +154,8 @@ A setting can also gather things from other programs. GNOME's `shortcuts` is
 one: ghostty adds its own as `dotfiles.programs.gnome.shortcuts.terminal`, and
 the GNOME program writes every shortcut to dconf.
 
-Zsh loads the plugins for Docker Compose, Git, mise and Mix only where you
-enable the matching program. Docker controls Docker Compose,
+Zsh loads the plugins for Docker Compose, Git and Mix only where you enable
+the matching program. Docker controls Docker Compose,
 Elixir controls Mix, and fzf controls fzf-tab.
 
 One rule: a module returns a plain attribute set, with `lib.mkIf` on single
