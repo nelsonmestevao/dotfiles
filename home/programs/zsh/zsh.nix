@@ -57,8 +57,7 @@
       "gitignore"
     ]
     ++ lib.optional config.dotfiles.programs.mise.enable "mise"
-    ++ lib.optional config.dotfiles.programs.elixir.enable "mix"
-    ++ lib.optional config.dotfiles.programs.zoxide.enable "zoxide";
+    ++ lib.optional config.dotfiles.programs.elixir.enable "mix";
   };
   # fzf-tab must come after compinit and before the plugins that wrap widgets.
   programs.zsh.plugins =
