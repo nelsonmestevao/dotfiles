@@ -1,5 +1,5 @@
 {
-  config,
+  cfg,
   lib,
   pkgs,
   mkSymlink,
@@ -45,7 +45,7 @@
   # folder.
   # Only where it's on: on another distro, it would make the distro's own GL
   # programs load Nix's libGL.
-  home.sessionVariables.LD_LIBRARY_PATH = lib.mkIf config.dotfiles.programs.haskell.openGL "${pkgs.freeglut}/lib:${pkgs.libGL}/lib\${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}";
+  home.sessionVariables.LD_LIBRARY_PATH = lib.mkIf cfg.openGL "${pkgs.freeglut}/lib:${pkgs.libGL}/lib\${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}";
 
   # ghcup's paths, when ghcup is installed. In the file every zsh reads, so
   # scripts and editors that build Haskell get them too.

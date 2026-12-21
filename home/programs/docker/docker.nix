@@ -1,6 +1,7 @@
 {
   lib,
   pkgs,
+  isDarwin,
   ...
 }:
 {
@@ -16,7 +17,7 @@
     # On Linux the docker CLI comes from the system daemon package
     # (virtualisation.docker), so only ship the standalone client here on
     # Darwin, where colima provides just the daemon.
-    ++ lib.optionals stdenv.hostPlatform.isDarwin [
+    ++ lib.optionals isDarwin [
       docker-client
     ];
 

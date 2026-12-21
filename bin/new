@@ -36,8 +36,11 @@ PROGRAM_TEMPLATE = """\
   # Only on one OS? Say so, and enabling it elsewhere is a clear error.
   # platforms = [ "linux" ];
 
-  # A setting that user files can set beside `enable` (add lib and config to
-  # the arguments). Read it as config.dotfiles.programs.__NAME__.someSetting.
+  # Differs by OS? Add isDarwin or isLinux to the arguments.
+  # home.packages = lib.optional isDarwin pkgs.something;
+
+  # A setting for user files, read as cfg.someSetting (add lib and cfg to the
+  # arguments).
   # options.someSetting = lib.mkEnableOption "what it turns on";
 
   home.packages = with pkgs; [
@@ -64,9 +67,8 @@ _: {
   # package = pkgs.unstable.gnomeExtensions.__NAME__;
   # package = pkgs.callPackage ./package.nix { };
 
-  # A setting that user files can set beside `enable` (add lib and config to
-  # the arguments). Read it as
-  # config.dotfiles.programs.gnome.extensions.__NAME__.someSetting.
+  # A setting for user files, read as cfg.someSetting (add lib and cfg to the
+  # arguments).
   # options.someSetting = lib.mkEnableOption "what it turns on";
 
   # dconf.settings."org/gnome/shell/extensions/__NAME__" = {
