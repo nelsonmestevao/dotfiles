@@ -11,7 +11,7 @@ let
   upstream = pkgs.gnomeExtensions.wallpaper-slideshow;
   # The version the patches were made for. Any other one warns, so someone
   # checks that they still apply and are still needed.
-  patchedFor = "19";
+  patchedFor = "20";
 in
 pkgs.expiry.expiresWhen (upstream.version != patchedFor)
   "wallpaper-slideshow is now ${upstream.version}. Check its patches in home/programs/gnome/extensions/wallpaper-slideshow/package.nix: drop date-order.patch if upstream fixed insertWallpaper(), then set patchedFor there."
