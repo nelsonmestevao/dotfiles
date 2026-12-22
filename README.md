@@ -535,15 +535,17 @@ individual Git settings in `home/users/<username>.nix`. Each key in
 `alias.st` keeps the other aliases.
 
 ```nix
-programs.git.settings = {
-  user.email = "alice@example.com";
-  alias.st = "status --short";
+dotfiles.programs.git = {
+  email = "alice@example.com";
+  emailByDirectory."~/Code/Work/" = "alice@work.example.com";
 };
-dotfiles.programs.git.emailByDirectory."~/Code/Work/" = "alice@work.example.com";
+programs.git.settings.alias.st = "status --short";
 ```
 
-Git picks the work email for repositories under `~/Code/Work/`. It refuses
-to commit if it cannot find an email.
+Git picks the work email for repositories under `~/Code/Work/` and the
+default email elsewhere. Use `valueFor` to set a default only on some hosts.
+On hosts without a default, Git refuses to commit unless it finds an email
+in a directory rule or another Git config.
 
 Changes to Git settings in Nix take effect at the next Home Manager
 activation. The ignore rules, attributes, allowed signers, and commit

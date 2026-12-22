@@ -1,4 +1,5 @@
 {
+  cfg,
   config,
   lib,
   pkgs,
@@ -7,7 +8,7 @@
   ...
 }:
 let
-  inherit (config.dotfiles.programs.git)
+  inherit (cfg)
     emailByDirectory
     signingKey
     signingProgram
@@ -37,6 +38,13 @@ let
 in
 {
   # ── Settings ──────────────────────────────────────────────────────────
+  options.email = lib.mkOption {
+    type = lib.types.nullOr lib.types.str;
+    default = null;
+    example = "alice@example.com";
+    description = "Default Git email. Leave it unset to omit user.email from the global config.";
+  };
+
   options.emailByDirectory = lib.mkOption {
     type = lib.types.attrsOf lib.types.str;
     default = { };
@@ -96,7 +104,8 @@ in
       user = {
         inherit (user) name;
         useConfigOnly = true;
-      };
+      }
+      // lib.optionalAttrs (cfg.email != null) { inherit (cfg) email; };
       gpg = {
         format = "ssh";
         ssh = {
