@@ -66,10 +66,10 @@ Mac) can't run there: ask me to run it and paste the output back.
   `home/users/*.nix`. A module should not check the host name or the user
   name.
 - **A value that differs per user or host is a setting.** The module declares
-  it with `options.<setting>` next to its config and reads it from
-  `config.dotfiles.programs.<name>.<setting>`. The user file sets it (the git
-  signing key works this way: `valueFor` names each host, and a host left out
-  signs nothing).
+  it with `options.<setting>` next to its config and reads it as
+  `cfg.<setting>`. The user file sets it as
+  `dotfiles.programs.<name>.<setting>` (the git signing key works this way:
+  `valueFor` names each host, and a host left out signs nothing).
 - **A module returns a plain attribute set.** Put `lib.mkIf` on single values
   inside it. A body wrapped whole in `lib.mkIf` or `lib.mkMerge` is an error
   that names the module. A body that is `if config.… then … else …` loops
