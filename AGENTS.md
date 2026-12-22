@@ -77,6 +77,9 @@ Mac) can't run there: ask me to run it and paste the output back.
 - **Prefer roles over host names.** A new desktop should need one line in
   `config/hosts.nix`, not edits to user files. Naming a host the user has no
   home on is an error.
+- **Roles pick hosts; `isDarwin` checks the OS.** A user file uses
+  `enableFor [ "darwin" ]`. A module that differs by OS uses `isDarwin` or
+  `isLinux`, from `pkgs.stdenv.hostPlatform`.
 - **Mark one-OS modules** with `platforms = [ "linux" ]` or `[ "darwin" ]`
   next to the config. Turning one on for the wrong OS then fails with a clear
   message.
