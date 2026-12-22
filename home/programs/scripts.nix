@@ -24,12 +24,13 @@ in
   pkgversion = pkgs.writeShellApplication {
     name = "pkgversion";
     runtimeInputs = [ pkgs.nix ];
+    runtimeEnv.NIXPKGS_REV = (pkgs.lib.importJSON ../../flake.lock).nodes.nixpkgs.locked.rev;
     text = ''
       if [[ -z "''${1:-}" ]]; then
-        echo "Package name is required"
+        echo "Package name is required" >&2
         exit 1
       fi
-      revision="''${2:-${(pkgs.lib.importJSON ../../flake.lock).nodes.nixpkgs.locked.rev}}"
+      revision="''${2:-$NIXPKGS_REV}"
       version=$(nix eval --raw "github:NixOS/nixpkgs/$revision#$1.version")
       printf '%s\n' "$version"
     '';
@@ -43,7 +44,9 @@ in
     '';
   };
 
-  # Nix leaves $HOME alone (only ${ interpolates), so the shell expands it.
-  hm-diff = mkGenerationDiff "hm-diff" "$HOME/.local/state/nix/profiles" "home-manager-";
+  # Resolve the state directory when hm-diff runs, just as Home Manager does.
+  hm-diff =
+    mkGenerationDiff "hm-diff" "\${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles"
+      "home-manager-";
   nixos-diff = mkGenerationDiff "nixos-diff" "/nix/var/nix/profiles" "system-";
 }

@@ -103,7 +103,9 @@ its `PATH` and runs ShellCheck at build time.
   pass it as the second argument, as in `pkgversion hello nixpkgs-unstable`.
   If `nix eval` fails, `pkgversion` returns its exit code.
 - `hm-diff` compares Home Manager generations and `nixos-diff` compares system
-  generations. Mark two with Tab in fzf and press Enter, or press Esc to
+  generations. `hm-diff` looks for profiles in `$XDG_STATE_HOME/nix/profiles`
+  and defaults to `~/.local/state/nix/profiles`.
+  Mark two with Tab in fzf and press Enter, or press Esc to
   cancel quietly. Both commands use [generation-diff.sh](home/programs/generation-diff.sh)
   to show the changes in `nvd`, older generation first. When timestamps match,
   the lower generation number comes first.
