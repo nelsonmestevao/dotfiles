@@ -2,7 +2,8 @@
 
 Build and run the shell helpers in home/programs/scripts.nix and the xonsh
 scripts in mode and herd. Stand-ins for system and network commands keep
-the tests inside a temporary folder.
+the tests inside a temporary folder. herd's tests run in a clone of a repo
+made for each test.
 """
 import json
 import os
@@ -53,12 +54,34 @@ trap 'kill $!' TERM
 wait
 ''',
     # ls prints the spaces in $STATE/herdr-spaces.json, or none. do notes the
-    # command in $STATE/herdr-commands.
+    # command in $STATE/herdr-commands. A new space is always sp-new.
     'herdr-app': '''#!/usr/bin/env bash
 case $1 in
   ls) cat "$STATE/herdr-spaces.json" 2>/dev/null || echo '{"spaces": []}' ;;
-  do) shift; echo "$*" >>"$STATE/herdr-commands"; echo '{}' ;;
+  do)
+    shift
+    echo "$*" >>"$STATE/herdr-commands"
+    [[ $1 == space.new ]] && echo '{"space": "sp-new"}' || echo '{}'
+    ;;
   *) echo '{}' ;;
+esac
+''',
+    # No terminals are open. run notes what it was asked to run in
+    # $STATE/hc-commands.
+    'hc': '''#!/usr/bin/env bash
+case $1 in
+  ls) echo '{"terminals": []}' ;;
+  run) shift; echo "$*" >>"$STATE/hc-commands" ;;
+  *) exit 1 ;;
+esac
+''',
+    # pr view prints $STATE/gh-pr.json. pr checkout <pr> --branch <name>
+    # notes the command and makes the branch where it runs.
+    'gh': '''#!/usr/bin/env bash
+case "$1 $2" in
+  "pr view") cat "$STATE/gh-pr.json" ;;
+  "pr checkout") echo "$*" >>"$STATE/gh-commands"; git checkout -q -b "$5" ;;
+  *) exit 1 ;;
 esac
 ''',
 }
@@ -226,10 +249,10 @@ class PackagedScriptTest(unittest.TestCase):
         # A running caffeinate stand-in outlives the test unless it is stopped.
         self.addCleanup(lambda: self.run_it('caffeine', 'off'))
 
-    def run_it(self, command, *args):
+    def run_it(self, command, *args, cwd=None):
         """Runs a command of the packages. Gives back its output and errors together."""
         package = 'herd' if command == 'herd' else 'mode'
-        result = subprocess.run([f'{self.packages[package]}/bin/{command}', *args], cwd=self.tmp,
+        result = subprocess.run([f'{self.packages[package]}/bin/{command}', *args], cwd=cwd or self.tmp,
                                 env=self.env, capture_output=True, text=True)
         return result.stdout + result.stderr
 
@@ -349,6 +372,170 @@ class PackagedScriptTest(unittest.TestCase):
     def test_herd_prune_takes_no_branch(self):
         self.assertTrue(self.run_it('herd', 'some-branch', '--prune').startswith('Usage:'))
         self.assertTrue(self.run_it('herd', 'some-branch', '--dry-run').startswith('Usage:'))
+
+    def git(self, *args, cwd):
+        return subprocess.run(['git', *args], cwd=cwd, env=self.env, capture_output=True,
+                              text=True, check=True).stdout.strip()
+
+    def herd_repo(self):
+        """A clone of a repo with main and feature, at ~/project. Gives back its folder.
+
+        feature has one commit main doesn't. ~ is a folder of the test, so
+        the worktrees land in it, and no git config of this machine counts.
+        """
+        self.home = self.tmp / 'home'
+        self.env.update({'HOME': str(self.home), 'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_NOSYSTEM': '1',
+                         'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.com',
+                         'GIT_COMMITTER_NAME': 'Test', 'GIT_COMMITTER_EMAIL': 'test@example.com'})
+        self.origin = self.tmp / 'origin.git'
+        self.git('init', '--quiet', '--bare', '--initial-branch=main', str(self.origin), cwd=self.tmp)
+        self.seed = self.tmp / 'seed'
+        self.git('clone', '--quiet', str(self.origin), str(self.seed), cwd=self.tmp)
+        self.git('commit', '--quiet', '--allow-empty', '-m', 'start', cwd=self.seed)
+        self.git('push', '--quiet', 'origin', 'HEAD:main', cwd=self.seed)
+        self.git('switch', '--quiet', '-c', 'feature', cwd=self.seed)
+        (self.seed / 'feature.txt').write_text('feature\n')
+        self.git('add', 'feature.txt', cwd=self.seed)
+        self.git('commit', '--quiet', '-m', 'feature', cwd=self.seed)
+        self.git('push', '--quiet', 'origin', 'feature', cwd=self.seed)
+        self.git('switch', '--quiet', 'main', cwd=self.seed)
+
+        project = self.home / 'project'
+        self.git('clone', '--quiet', str(self.origin), str(project), cwd=self.tmp)
+        return project
+
+    def worktree(self, name):
+        return self.home / '.herdr/worktrees/project' / name
+
+    def herdr_commands(self):
+        commands = self.state / 'herdr-commands'
+        return commands.read_text() if commands.exists() else ''
+
+    def spaces(self, *spaces):
+        """Tells the herdr-app stand-in which spaces are open: (id, name, folder) each."""
+        (self.state / 'herdr-spaces.json').write_text(json.dumps({'spaces': [
+            {'id': id, 'name': name, 'folder': str(folder), 'machine': None} for id, name, folder in spaces]}))
+
+    def test_herd_adds_a_worktree_for_a_remote_branch_and_opens_a_space(self):
+        project = self.herd_repo()
+        self.assertIn('Opened space feature', self.run_it('herd', 'feature', cwd=project))
+        path = self.worktree('feature')
+        self.assertEqual(self.git('branch', '--show-current', cwd=path), 'feature')
+        self.assertEqual(self.git('rev-parse', '--abbrev-ref', 'feature@{upstream}', cwd=project), 'origin/feature')
+        self.assertIn(f'space.new --name feature --folder {path}', self.herdr_commands())
+
+        # The next time, it switches to the space open on that folder.
+        self.spaces(('sp9', 'feature', path))
+        out = self.run_it('herd', 'feature', cwd=project)
+        self.assertIn(f'feature is already checked out in {path}', out)
+        self.assertIn('Switched to space feature', out)
+        self.assertIn('space.select --id sp9', self.herdr_commands())
+
+    def test_herd_starts_a_new_branch_from_the_default_branch(self):
+        project = self.herd_repo()
+        self.assertIn('Opened space fix-typo', self.run_it('herd', 'fix/typo', cwd=project))
+        self.assertEqual(self.git('branch', '--show-current', cwd=self.worktree('fix-typo')), 'fix/typo')
+        self.assertEqual(self.git('rev-parse', 'fix/typo', cwd=project),
+                         self.git('rev-parse', 'origin/main', cwd=project))
+
+    def test_herd_refuses_a_name_git_would_not_take(self):
+        project = self.herd_repo()
+        self.assertIn('"two words" is not a valid branch name', self.run_it('herd', 'two words', cwd=project))
+        self.assertFalse(self.worktree('two words').exists())
+        self.assertEqual(self.herdr_commands(), '')
+
+    def test_herd_goes_on_when_it_cannot_fetch(self):
+        project = self.herd_repo()
+        self.git('remote', 'set-url', 'origin', str(self.tmp / 'gone.git'), cwd=project)
+        out = self.run_it('herd', 'feature', cwd=project)
+        self.assertIn('Could not fetch origin', out)
+        self.assertIn('Opened space feature', out)
+        self.assertTrue(self.worktree('feature').is_dir())
+
+    def test_herd_prepares_a_new_worktree_as_git_config_asks(self):
+        project = self.herd_repo()
+        (project / '.env').write_text('SECRET=1\n')
+        self.git('config', 'herd.copy', '.env', cwd=project)
+        self.git('config', '--add', 'herd.copy', 'nothing-*', cwd=project)
+        self.git('config', 'herd.setup', 'make deps', cwd=project)
+        self.git('config', '--add', 'herd.setup', 'make db', cwd=project)
+        hc_commands = self.state / 'hc-commands'
+
+        out = self.run_it('herd', 'feature', cwd=project)
+        self.assertIn('Copied .env', out)
+        self.assertIn('nothing in', out)
+        self.assertEqual((self.worktree('feature') / '.env').read_text(), 'SECRET=1\n')
+        self.assertIn('herdr.space=sp-new make deps && make db; exec', hc_commands.read_text())
+
+        # A worktree that is there already is left as it is.
+        hc_commands.unlink()
+        self.run_it('herd', 'feature', cwd=project)
+        self.assertFalse(hc_commands.exists())
+
+        # --setup is asked for, so it runs either way, instead of herd.setup.
+        self.run_it('herd', 'feature', '--setup', 'make test', cwd=project)
+        self.assertIn('make test; exec', hc_commands.read_text())
+        self.assertNotIn('make deps', hc_commands.read_text())
+
+    def test_herd_done_removes_a_merged_branch_its_worktree_and_its_space(self):
+        project = self.herd_repo()
+        self.run_it('herd', 'fix/typo', cwd=project)
+        path = self.worktree('fix-typo')
+        self.spaces(('sp9', 'fix-typo', path))
+
+        # From inside the worktree, with no branch named: the one it is on.
+        out = self.run_it('herd', '--done', cwd=path)
+        self.assertIn('Deleting branch fix/typo', out)
+        self.assertFalse(path.exists())
+        self.assertEqual(self.git('branch', '--list', 'fix/typo', cwd=project), '')
+        self.assertIn('space.close {"id": "sp9", "confirmed": true}', self.herdr_commands())
+
+    def test_herd_done_sees_a_squash_merge(self):
+        project = self.herd_repo()
+        self.run_it('herd', 'feature', cwd=project)
+        self.git('merge', '--quiet', '--squash', 'origin/feature', cwd=self.seed)
+        self.git('commit', '--quiet', '-m', 'feature, squashed', cwd=self.seed)
+        self.git('push', '--quiet', 'origin', 'main', cwd=self.seed)
+
+        # No terminal to ask in, so this only works when it doesn't ask.
+        self.assertIn('Deleting branch feature', self.run_it('herd', '--done', 'feature', cwd=project))
+        self.assertFalse(self.worktree('feature').exists())
+
+    def test_herd_done_keeps_what_is_not_merged_or_not_committed(self):
+        project = self.herd_repo()
+        self.run_it('herd', 'feature', cwd=project)
+        path = self.worktree('feature')
+
+        # Not merged: it asks, and with no terminal to answer in, keeps it.
+        self.run_it('herd', '--done', 'feature', cwd=project)
+        self.assertTrue(path.exists())
+
+        (path / 'notes.txt').write_text('draft\n')
+        self.assertIn('has work that is not committed', self.run_it('herd', '--done', 'feature', cwd=project))
+        self.assertTrue(path.exists())
+
+        self.assertIn('Deleting branch feature', self.run_it('herd', '--done', 'feature', '--force', cwd=project))
+        self.assertFalse(path.exists())
+        self.assertEqual(self.git('branch', '--list', 'feature', cwd=project), '')
+
+    def test_herd_done_leaves_the_default_branch_alone(self):
+        project = self.herd_repo()
+        self.assertIn('main is the default branch', self.run_it('herd', '--done', 'main', cwd=project))
+
+    def test_herd_pr_opens_the_branch_of_a_pull_request(self):
+        project = self.herd_repo()
+        (self.state / 'gh-pr.json').write_text(json.dumps(
+            {'headRefName': 'feature', 'isCrossRepository': False, 'headRepositoryOwner': {'login': 'me'}}))
+        self.assertIn('Opened space feature', self.run_it('herd', '--pr', '7', cwd=project))
+        self.assertEqual(self.git('rev-parse', '--abbrev-ref', 'feature@{upstream}', cwd=project), 'origin/feature')
+
+    def test_herd_pr_from_a_fork_gets_its_owners_name(self):
+        project = self.herd_repo()
+        (self.state / 'gh-pr.json').write_text(json.dumps(
+            {'headRefName': 'main', 'isCrossRepository': True, 'headRepositoryOwner': {'login': 'alice'}}))
+        self.assertIn('Opened space alice-main', self.run_it('herd', '--pr', '7', cwd=project))
+        self.assertEqual(self.git('branch', '--show-current', cwd=self.worktree('alice-main')), 'alice/main')
+        self.assertEqual((self.state / 'gh-commands').read_text(), 'pr checkout 7 --branch alice/main\n')
 
 
 if __name__ == '__main__':

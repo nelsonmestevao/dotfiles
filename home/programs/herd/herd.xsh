@@ -1,4 +1,6 @@
 #!/usr/bin/env xonsh
+# docopt reads any line below that starts with a dash as an option. Only the
+# Options section may have such lines.
 """
 Open a Herdr space on a git worktree for a branch, creating the worktree if needed.
 
@@ -10,15 +12,36 @@ turned into "-". The branch comes from the first of: a local branch,
 Then it switches to the Herdr space open on that folder, or makes a new one
 called <name>. With no <branch>, it fetches and lets you pick one from a list.
 
+With --pr, it opens the branch of a pull request instead, found with gh. A pull
+request from a fork gets the branch <owner>/<branch>, which pulls from the fork.
+
 On a machine with hc but no herdr-app (a server), it makes the space with hc.
 The space shows up in the Herdr sidebar, but the window won't switch to it.
 
-When a branch is done and its worktree is removed (git clean-branches does
-that), the space stays open on a folder that is gone. --prune closes every
-such space on this computer.
+A new worktree can get two things the repo's git config asks for:
+
+  git config herd.copy .env      Copy .env from the main worktree. Each value
+                                 is a path or a glob, like "config/*.local".
+  git config herd.setup "mise install"
+                                 Run it in a new tab of the space. With more
+                                 than one value, they run one after another.
+
+Use --add to give a setting a second value, and --global to set it for every
+repo. --setup runs its command instead of herd.setup, new worktree or not.
+
+When you are done with a branch, --done removes its worktree, deletes the
+branch, and closes its space. It asks first when the branch is not merged into
+the remote's default branch, and stops when the worktree has work that is not
+committed. --force skips both. With no <branch>, it takes the branch you are on.
+
+When a worktree is removed some other way (git clean-branches does that), the
+space stays open on a folder that is gone. --prune closes every such space on
+this computer.
 
 Usage:
   {program} [<branch>] [options]
+  {program} --pr=<pr> [options]
+  {program} --done [<branch>] [--force]
   {program} --prune [--dry-run]
   {program} (-h | --help)
   {program} --version
@@ -28,13 +51,17 @@ Options:
   -v --version           Show version.
   -r --remote=<remote>   Remote to look for branches in [default: origin].
   -s --setup=<cmd>       Run <cmd> in a new tab of the space (stays open after).
+  -p --pr=<pr>           Open the branch of a pull request: its number or URL.
+  --done                 Remove the branch, its worktree and its space.
+  -f --force             With --done: don't ask, and throw away work not committed.
   --prune                Close every Herdr space whose folder is gone.
   -n --dry-run           With --prune: only list the spaces it would close.
 
 Needs from your system:
-  git, and herdr-app or hc.
+  git, and herdr-app or hc. gh for --pr.
 """
 
+import glob
 import json
 import os
 import shutil
@@ -42,59 +69,28 @@ import sys
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from spellbook import error, log_info, parse_args, pick, step, success
+from spellbook import (command_output, confirm, default_branch, error, fetch, git_config, has_ref,
+                       is_merged, log_info, parse_args, pick, step, success, try_output, worktrees)
 
 
 WORKTREES = os.path.expanduser("~/.herdr/worktrees")
 
 
-def execute(title, argv):
-    """Run argv behind a spinner; on failure, show its output and stop."""
-    if not step(title, argv):
-        sys.exit(1)
+# --- Branches and worktrees --------------------------------------------------
 
-
-def git(*args):
-    """Run git quietly and return (ok, stdout)."""
-    p = !(git @(args))
-    return p.returncode == 0, p.output.strip()
-
-def has_ref(ref):
-    return git("show-ref", "--verify", "--quiet", ref)[0]
-
-def worktrees():
-    """(path, branch) for each worktree, main one first. branch is None when detached."""
-    entries = []
-    for block in git("worktree", "list", "--porcelain")[1].split("\n\n"):
-        path = branch = None
-        for line in block.splitlines():
-            if line.startswith("worktree "):
-                path = line.removeprefix("worktree ")
-            elif line.startswith("branch refs/heads/"):
-                branch = line.removeprefix("branch refs/heads/")
-        if path:
-            entries.append((path, branch))
-    return entries
-
-def fetch(remote):
-    if ![gum spin --align=right --title @(f"Fetching {remote}...") -- git fetch --quiet @(remote)]:
-        success(f"Fetched {remote}")
-    else:
-        error(f"Could not fetch {remote}")
-
-def default_base(remote):
-    """Where a new branch starts: the remote's default branch, as <remote>/<name>."""
-    ok, ref = git("symbolic-ref", "--short", f"refs/remotes/{remote}/HEAD")
-    if ok:
-        return ref
-    for name in ("main", "master"):
-        if has_ref(f"refs/remotes/{remote}/{name}"):
-            return f"{remote}/{name}"
-    error(f"Could not find the default branch of {remote}")
+def base_ref(remote):
+    """Where a new branch starts, and what --done checks merges against."""
+    name = default_branch(remote)
+    if has_ref(f"refs/remotes/{remote}/{name}"):
+        return f"{remote}/{name}"
+    # A repo whose remote was never fetched only has the local branch.
+    if has_ref(f"refs/heads/{name}"):
+        return name
+    error(f"Could not find {name}, the default branch of {remote}")
 
 def pick_branch(remote):
     """Let the person pick a local or remote branch."""
-    out = git("for-each-ref", "--format=%(refname)", "refs/heads", f"refs/remotes/{remote}")[1]
+    out = try_output("git", "for-each-ref", "--format=%(refname)", "refs/heads", f"refs/remotes/{remote}")[1]
     names = []
     for ref in out.splitlines():
         if ref == f"refs/remotes/{remote}/HEAD":
@@ -104,27 +100,92 @@ def pick_branch(remote):
             names.append(name)
     return pick(names, "Pick a branch...")
 
+def check_branch_name(branch):
+    """Stop before anything is made when git would not take the name."""
+    if not try_output("git", "check-ref-format", "--branch", branch)[0]:
+        error(f'"{branch}" is not a valid branch name')
+
 def add_worktree(branch, path, remote, fetched):
     """Add a worktree for branch at path from a local, remote or new branch."""
     if has_ref(f"refs/heads/{branch}"):
-        execute(f"Adding worktree for {branch}", ["git", "worktree", "add", path, branch])
+        step(f"Adding worktree for {branch}", ["git", "worktree", "add", path, branch], stop=True)
         return
 
     if not fetched:
         fetch(remote)
 
     if has_ref(f"refs/remotes/{remote}/{branch}"):
-        execute(f"Adding worktree for {remote}/{branch}",
-                ["git", "worktree", "add", "--track", "-b", branch, path, f"{remote}/{branch}"])
+        step(f"Adding worktree for {remote}/{branch}",
+             ["git", "worktree", "add", "--track", "-b", branch, path, f"{remote}/{branch}"], stop=True)
     else:
-        base = default_base(remote)
-        execute(f"Adding worktree for new branch {branch} from {base}",
-                ["git", "worktree", "add", "--no-track", "-b", branch, path, base])
+        base = base_ref(remote)
+        step(f"Adding worktree for new branch {branch} from {base}",
+             ["git", "worktree", "add", "--no-track", "-b", branch, path, base], stop=True)
+
+def prepare_worktree(path, main_path):
+    """Copy into a new worktree the files herd.copy names, from the main worktree."""
+    for pattern in git_config("herd.copy"):
+        found = sorted(glob.glob(pattern, root_dir=main_path, include_hidden=True))
+        if not found:
+            log_info(f"herd.copy: nothing in {main_path} matches {pattern}")
+        for name in found:
+            source, target = os.path.join(main_path, name), os.path.join(path, name)
+            # A tracked file is there already, and wins.
+            if os.path.lexists(target):
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            if os.path.isdir(source) and not os.path.islink(source):
+                shutil.copytree(source, target, symlinks=True)
+            else:
+                shutil.copy2(source, target, follow_symlinks=False)
+            success(f"Copied {name}")
 
 
-def herdr_spaces():
+# --- Pull requests -----------------------------------------------------------
+
+def pull_request(pr):
+    """(branch, from a fork) for a pull request, as gh sees it."""
+    if not shutil.which("gh"):
+        error("herd --pr needs gh on PATH")
+    info = json.loads(command_output("gh", "pr", "view", pr, "--json",
+                                     "headRefName,headRepositoryOwner,isCrossRepository"))
+    if info["isCrossRepository"]:
+        # The fork's branch is often main. Its owner keeps it apart from ours.
+        return f"{info['headRepositoryOwner']['login']}/{info['headRefName']}", True
+    return info["headRefName"], False
+
+def add_fork_worktree(pr, branch, path, remote, fetched):
+    """Add a worktree at path with the pull request from a fork checked out as branch.
+
+    gh checks it out, so the branch pulls from the fork. gh works on the repo
+    it is run in, so the worktree comes first, on the default branch.
+    """
+    if not fetched:
+        fetch(remote)
+    step(f"Adding worktree for pull request {pr}",
+         ["git", "worktree", "add", "--detach", path, base_ref(remote)], stop=True)
+
+    here = os.getcwd()
+    os.chdir(path)
+    try:
+        checked_out = step(f"Checking out pull request {pr} as {branch}",
+                           ["gh", "pr", "checkout", pr, "--branch", branch])
+    finally:
+        os.chdir(here)
+    if not checked_out:
+        # Leave nothing half made.
+        try_output("git", "worktree", "remove", "--force", path)
+        sys.exit(1)
+
+
+# --- Herdr spaces ------------------------------------------------------------
+
+def herdr_spaces(required=True):
+    """The spaces Herdr has open. When Herdr is not running: stop, or [] when not required."""
     p = !(herdr-app ls)
     if p.returncode != 0:
+        if not required:
+            return []
         error(f"Herdr is not running: {(p.errors or '').strip()}")
     return json.loads(p.output)["spaces"]
 
@@ -157,6 +218,10 @@ def open_space(name, path, spaces):
     success(f"Opened space {name}")
     return space_id
 
+def close_space(space):
+    # Herdr asks before it closes a space, unless told it was confirmed.
+    herdr_do("space.close", json.dumps({"id": space["id"], "confirmed": True}))
+
 def stale_spaces(spaces):
     """The spaces on this computer whose folder is gone.
 
@@ -165,25 +230,6 @@ def stale_spaces(spaces):
     """
     return [space for space in spaces
             if not space.get("machine") and space.get("folder") and not os.path.isdir(space["folder"])]
-
-def prune(dry_run):
-    """Close every space whose folder is gone, or only list them."""
-    if not shutil.which("herdr-app"):
-        error("herd --prune needs herdr-app on PATH")
-
-    stale = stale_spaces(herdr_spaces())
-    if not stale:
-        log_info("Every space has its folder. Nothing to close.")
-        return
-
-    for space in stale:
-        where = f"{space['name']} ({space['folder']})"
-        if dry_run:
-            log_info(f"Would close space {where}")
-        else:
-            # Herdr asks before it closes a space, unless told it was confirmed.
-            herdr_do("space.close", json.dumps({"id": space["id"], "confirmed": True}))
-            success(f"Closed space {where}")
 
 def hc_space_on(path):
     """(space id, place) of a live Herdr terminal in path, or (None, None)."""
@@ -227,16 +273,86 @@ def run_setup(cmd, path, space_id):
     success(f"Started setup: {cmd}")
 
 
+# --- Commands ----------------------------------------------------------------
+
+def prune(dry_run):
+    """Close every space whose folder is gone, or only list them."""
+    if not shutil.which("herdr-app"):
+        error("herd --prune needs herdr-app on PATH")
+
+    stale = stale_spaces(herdr_spaces())
+    if not stale:
+        log_info("Every space has its folder. Nothing to close.")
+        return
+
+    for space in stale:
+        where = f"{space['name']} ({space['folder']})"
+        if dry_run:
+            log_info(f"Would close space {where}")
+        else:
+            close_space(space)
+            success(f"Closed space {where}")
+
+def done(branch, remote, force):
+    """Remove branch, its worktree and its space."""
+    trees = worktrees()
+    main_path = trees[0][0]
+    if not branch:
+        branch = try_output("git", "branch", "--show-current")[1]
+        if not branch:
+            error("Not on a branch. Name the one you are done with: herd --done <branch>")
+    if not has_ref(f"refs/heads/{branch}"):
+        error(f"There is no branch {branch}")
+    if branch == default_branch(remote):
+        error(f"{branch} is the default branch of {remote}. herd won't delete it")
+
+    path = next((p for p, b in trees if b == branch), None)
+    if path == main_path:
+        error(f"{branch} is checked out in the main worktree, {path}. Switch it to another branch first")
+    if path and not force and try_output("git", "-C", path, "status", "--porcelain")[1]:
+        error(f"{path} has work that is not committed. Commit it, or add --force to throw it away")
+
+    if not force:
+        fetch(remote)
+        base = base_ref(remote)
+        if not is_merged(branch, base) and not confirm(f"{branch} is not merged into {base}. Delete it anyway?"):
+            sys.exit(1)
+
+    # Find the space while its folder is still there to compare with.
+    app = shutil.which("herdr-app") is not None
+    space = space_on(herdr_spaces(required=False), path) if app and path else None
+
+    # herd may run inside the worktree it removes.
+    os.chdir(main_path)
+    if path:
+        step(f"Removing worktree {path}",
+             ["git", "worktree", "remove", *(["--force"] if force else []), path], stop=True)
+    step(f"Deleting branch {branch}", ["git", "branch", "-D", branch], stop=True)
+
+    if space:
+        # Last: when herd runs in this space, closing it ends herd too.
+        success(f"Closing space {space['name']}")
+        close_space(space)
+    elif path and not app:
+        log_info("Close its space in the Herdr sidebar")
+
 def main(args):
     remote = args["--remote"]
-    branch = args["<branch>"]
 
     if args["--prune"]:
         prune(args["--dry-run"])
         return
 
-    if not git("rev-parse", "--git-dir")[0]:
+    if not try_output("git", "rev-parse", "--git-dir")[0]:
         error("Not inside a git repo")
+
+    # Forget worktrees whose folder was deleted by hand, so their branches
+    # can have a worktree again.
+    try_output("git", "worktree", "prune")
+
+    if args["--done"]:
+        done(args["<branch>"], remote, args["--force"])
+        return
 
     # herdr-app only exists where the Herdr window runs. A server has just hc.
     app = shutil.which("herdr-app") is not None
@@ -244,6 +360,8 @@ def main(args):
         error("herd needs herdr-app or hc on PATH")
     spaces = herdr_spaces() if app else None
 
+    pr = args["--pr"]
+    branch, from_fork = (pull_request(pr) if pr else (args["<branch>"], False))
     fetched = False
     if not branch:
         fetch(remote)
@@ -251,14 +369,14 @@ def main(args):
         branch = pick_branch(remote)
         if not branch:
             sys.exit(1)
+    check_branch_name(branch)
 
     trees = worktrees()
-    project = os.path.basename(trees[0][0])
+    main_path = trees[0][0]
+    project = os.path.basename(main_path)
     name = branch.replace("/", "-")
     path = next((p for p, b in trees if b == branch), None)
-
-    if path and not os.path.isdir(path):
-        error(f"{branch} is checked out in {path}, but that folder is gone. Run: git worktree prune")
+    created = path is None
 
     if path:
         log_info(f"{branch} is already checked out in {path}")
@@ -266,15 +384,21 @@ def main(args):
         path = os.path.join(WORKTREES, project, name)
         if os.path.exists(path):
             error(f"{path} already exists but is not a worktree for {branch}")
-        add_worktree(branch, path, remote, fetched)
+        if from_fork:
+            add_fork_worktree(pr, branch, path, remote, fetched)
+        else:
+            add_worktree(branch, path, remote, fetched)
+        prepare_worktree(path, main_path)
 
     space_id = open_space(name, path, spaces) if app else open_space_hc(path)
 
-    if args["--setup"]:
-        run_setup(args["--setup"], path, space_id)
+    # herd.setup is for a new worktree. --setup is asked for, so it always runs.
+    setup = args["--setup"] or (" && ".join(git_config("herd.setup")) if created else None)
+    if setup:
+        run_setup(setup, path, space_id)
 
 
 if __name__ == "__main__":
-    main(parse_args(__doc__, __file__, version="0.2.0"))
+    main(parse_args(__doc__, __file__, version="0.3.0"))
 
 # vim: ft=xonsh
