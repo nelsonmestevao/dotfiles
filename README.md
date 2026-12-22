@@ -770,7 +770,8 @@ lets it lint, test, check and build without asking.
 Agent skills go in `~/.agents/skills`, which Codex and other agents read. Each
 program links its own there: hc from herdr-core, orca-cli from orca, crit's
 from crit, and the writing and scripting skills from claude. `~/.claude/skills`
-is a link to that folder, so Claude sees the same skills.
+is a link to that folder, so Claude sees the same skills. On the Mac,
+Herdr.app installs `hc` and Home Manager links its skill.
 `~/.codex/AGENTS.md` links to [`AGENTS.md`](home/programs/codex/AGENTS.md), the
 personal rule on agent credits and session links. `~/.codex/config.toml` links
 to [`config.toml`](home/programs/codex/config.toml) in this repo, which turns on

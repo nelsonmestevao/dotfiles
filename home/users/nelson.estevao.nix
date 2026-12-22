@@ -15,6 +15,7 @@
   dotfiles.programs.wezterm.enable = false;
 
   # Dev Tools
+  dotfiles.programs.claude.skills = true;
   dotfiles.programs.colima.enable = true;
   dotfiles.programs.cursor.enable = true;
   # Readable diffs of pictures, documents and spreadsheets, and the tools for
@@ -30,4 +31,5 @@
     "Remote-Nelson-Estevao" = "/Applications/1Password.app/Contents/MacOS/op-ssh-sign";
   };
   dotfiles.programs.herd.enable = true;
+  dotfiles.programs.herdr-core.enable = enableFor [ "desktop" ];
 }
