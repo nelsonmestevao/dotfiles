@@ -4,40 +4,25 @@
   dotfilesDirectory ? null,
 }:
 let
-  inherit (import ../../../scripts/spellbook.nix { inherit pkgs; }) installXonshScript;
+  inherit (import ../../../scripts/spellbook.nix { inherit pkgs; }) mkXonshPackage;
 
   setDotfiles = pkgs.lib.optionalString (
     dotfilesDirectory != null
   ) "--set-default DOTFILES ${pkgs.lib.escapeShellArg dotfilesDirectory}";
 in
-pkgs.stdenvNoCC.mkDerivation {
+mkXonshPackage {
   pname = "mode";
   version = "0.8.0";
 
-  src = pkgs.lib.fileset.toSource {
-    root = ../../..;
-    fileset = pkgs.lib.fileset.unions [
-      ./mode.xsh
-      ./theme.xsh
-      ./caffeine.xsh
-      ./notifications.xsh
-      ../../../scripts/spellbook.xsh
-    ];
+  scripts = {
+    theme = ./theme.xsh;
+    caffeine = ./caffeine.xsh;
+    notifications = ./notifications.xsh;
+    mode = ./mode.xsh;
   };
 
-  nativeBuildInputs = with pkgs; [
-    makeWrapper
-  ];
-
-  installPhase = ''
-    runHook preInstall
-
-    ${installXonshScript "theme" "home/programs/mode/theme.xsh"}
-    ${installXonshScript "caffeine" "home/programs/mode/caffeine.xsh"}
-    ${installXonshScript "notifications" "home/programs/mode/notifications.xsh"}
-    ${installXonshScript "mode" "home/programs/mode/mode.xsh"}
-
-    # mode runs the other three commands.
+  # mode runs the other three commands.
+  postInstall = ''
     wrapProgram "$out/bin/mode" \
       --prefix PATH : "$out/bin:${
         pkgs.lib.makeBinPath (
@@ -47,8 +32,6 @@ pkgs.stdenvNoCC.mkDerivation {
           lib.optional stdenv.hostPlatform.isLinux qmk_hid
         )
       }" ${setDotfiles}
-
-    runHook postInstall
   '';
 
   meta = {

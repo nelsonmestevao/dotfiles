@@ -35,7 +35,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from spellbook import error, log_warn, parse_args, success
+from spellbook import command, command_output, error, log_warn, parse_args, success
 
 
 MACOS = sys.platform == "darwin"
@@ -111,19 +111,6 @@ def replace_line(file, prefix, rest):
     lines[i] = line.split(prefix, 1)[0] + prefix + rest + newline
     # write_text and not a new file: the checkout's files may be links.
     file.write_text("".join(lines))
-
-
-# --- The other commands of this package --------------------------------------
-
-def command_output(*argv):
-    result = !(@(argv))
-    if not result:
-        error(f"{' '.join(argv)} failed")
-    return result.out.strip()
-
-def command(*argv):
-    if not ![@(argv)]:
-        error(f"{' '.join(argv)} failed")
 
 
 # --- Settings ----------------------------------------------------------------
