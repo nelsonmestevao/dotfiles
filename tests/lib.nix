@@ -652,9 +652,9 @@ let
       let
         git =
           (gitHome {
-            programs.git.settings.user.email = "alice@example.com";
             dotfiles.programs.git = {
               diffTools = true;
+              email = "alice@example.com";
               emailByDirectory."~/Code/Work/" = "alice@work.example.com";
               signingKey = "~/.ssh/test.pub";
               signingProgram = "/test/signer";
