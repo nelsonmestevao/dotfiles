@@ -11,16 +11,16 @@
 
   home.packages = [ pkgs.codex ];
 
+  home.file.".codex/config.toml" = mkSymlink ./config.toml;
+
   # Link only the shared skills so the user can still install others here.
-  home.file = lib.mkMerge [
-    { ".codex/config.toml" = mkSymlink ./config.toml; }
-    (lib.mkIf cfg.skills {
-      ".agents/skills/hc" = mkSymlink ../claude/skills/hc;
-      ".agents/skills/plain-language-writing" = mkSymlink ../claude/skills/plain-language-writing;
-      ".agents/skills/scripting-conventions" = mkSymlink ../claude/skills/scripting-conventions;
-    })
-    (lib.mkIf cfg.personalGuidance {
-      ".codex/AGENTS.md" = mkSymlink ./AGENTS.md;
-    })
-  ];
+  home.file.".agents/skills/hc" = lib.mkIf cfg.skills (mkSymlink ../claude/skills/hc);
+  home.file.".agents/skills/plain-language-writing" = lib.mkIf cfg.skills (
+    mkSymlink ../claude/skills/plain-language-writing
+  );
+  home.file.".agents/skills/scripting-conventions" = lib.mkIf cfg.skills (
+    mkSymlink ../claude/skills/scripting-conventions
+  );
+
+  home.file.".codex/AGENTS.md" = lib.mkIf cfg.personalGuidance (mkSymlink ./AGENTS.md);
 }
