@@ -153,7 +153,8 @@ GNOME extensions take `options` and `cfg` the same way. System modules take
 
 A setting can also gather things from other programs. GNOME's `shortcuts` is
 one: ghostty adds its own as `dotfiles.programs.gnome.shortcuts.terminal`, and
-the GNOME program writes every shortcut to dconf.
+the GNOME program writes every shortcut to dconf. A binding such as
+`<Super>Return` must contain at least one non-whitespace character.
 
 Zsh loads the plugins for Docker Compose, Git and Mix only where you enable
 the matching program. Docker controls Docker Compose, Elixir controls Mix,
