@@ -151,6 +151,13 @@ GNOME extensions take `options` and `cfg` the same way. System modules take
 `options` too, but get no `cfg`: they read a setting from
 `config.dotfiles.modules.<name>.<setting>`.
 
+If you move the checkout, set `dotfiles.directory` to an absolute path
+outside the Nix store. In zsh, run `dot` to go to that directory.
+
+A user's full name must contain at least one non-whitespace character.
+The same rule applies to Git signing keys and programs. Omit either
+setting or use `null` to leave it unset.
+
 A setting can also gather things from other programs. GNOME's `shortcuts` is
 one: ghostty adds its own as `dotfiles.programs.gnome.shortcuts.terminal`, and
 the GNOME program writes every shortcut to dconf. A binding such as
