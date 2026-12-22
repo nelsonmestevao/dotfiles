@@ -6,8 +6,8 @@
 # have to name pkgs, mkSymlink and any later helper itself, just to pass them
 # on. With this, body names what it needs, as a plain module does.
 #
-# `cfg` is left out: the module system has none, and the wrappers hand body
-# its own settings under that name themselves.
+# `cfg` is left out: the home wrappers pass it themselves. System modules get
+# none.
 body: wrapper: {
   __functor = _: wrapper;
   __functionArgs = removeAttrs (builtins.functionArgs wrapper // builtins.functionArgs body) [

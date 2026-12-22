@@ -126,15 +126,14 @@ link made with `mkSymlink`. `mode` writes to the VS Code and Zed
 A module that only runs on one OS says so with `platforms = [ "linux" ]` or
 `[ "darwin" ]`, next to its config. Turning it on for a host on the other OS
 stops the build with a message that names the host, instead of failing deep
-inside a package build. Most modules run everywhere and leave it out. A module that runs on both but
-differs a little, like a package only one OS needs, takes the `isDarwin` or
-`isLinux` argument.
+inside a package build. Most modules run everywhere and leave it out. A module
+that runs on both but differs a little, like a package only one OS needs,
+takes the `isDarwin` or `isLinux` argument.
 
 A program can also offer **settings** beside `enable`. It declares each one
-with `options.<setting>`, next to its config, and reads it as
-`cfg.<setting>`: the wrapper hands each module its own settings as `cfg`. A
-user file sets it, with
-`enableFor` for the exceptions:
+with `options.<setting>`, next to its config, and reads it as `cfg.<setting>`:
+the wrapper hands each module its own settings as `cfg`. A user file sets it,
+with `enableFor` for the exceptions:
 
 ```nix
 # home/programs/zsh/zsh.nix
@@ -148,15 +147,17 @@ dotfiles.programs.zsh.showHost = enableFor [ "server" ];
 
 A misspelled setting stops the build with its name. So a module never checks
 a host name or a user name: it offers a setting, and the user file picks.
-System modules and GNOME extensions take `options` the same way.
+GNOME extensions take `options` and `cfg` the same way. System modules take
+`options` too, but get no `cfg`: they read a setting from
+`config.dotfiles.modules.<name>.<setting>`.
 
 A setting can also gather things from other programs. GNOME's `shortcuts` is
 one: ghostty adds its own as `dotfiles.programs.gnome.shortcuts.terminal`, and
 the GNOME program writes every shortcut to dconf.
 
 Zsh loads the plugins for Docker Compose, Git and Mix only where you enable
-the matching program. Docker controls Docker Compose,
-Elixir controls Mix, and fzf controls fzf-tab.
+the matching program. Docker controls Docker Compose, Elixir controls Mix,
+and fzf controls fzf-tab.
 
 One rule: a module returns a plain attribute set, with `lib.mkIf` on single
 values inside it. A body wrapped whole in `lib.mkIf` or `lib.mkMerge` stops
