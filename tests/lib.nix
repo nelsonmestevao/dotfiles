@@ -117,8 +117,7 @@ let
     in
     home-manager.lib.homeManagerConfiguration {
       inherit pkgs;
-      # As lib/mkHomeConfig.nix gives them, so a real program that is a
-      # fixture (zsh, gnome) can name them.
+      # As lib/mkHomeConfig.nix passes them.
       extraSpecialArgs = {
         inherit hostname;
         isDarwin = isMac host.system;
@@ -177,9 +176,21 @@ let
     "elixir"
     "fzf"
   ];
+  # Real programs whose hooks go in ~/.zshrc.
+  hookPrograms = [
+    "zoxide"
+    "mise"
+  ];
+  realProgram =
+    name:
+    let
+      file = "home/programs/${name}/${name}.nix";
+    in
+    mkHomeModule { inherit name file; } (import (../. + "/${file}"));
   zshWith =
     enabled:
     boxHomeWith {
+      imports = map realProgram hookPrograms;
       options.dotfiles.programs = lib.genAttrs zshTools (name: {
         enable = lib.mkEnableOption name;
       });
@@ -187,7 +198,7 @@ let
         enable = true;
       });
     };
-  zshHome = zshWith zshTools;
+  zshHome = zshWith (zshTools ++ hookPrograms);
   noZshHome = homeOn "box" [ ];
 
   # A system module that sets one value, turned on or off.
@@ -384,7 +395,6 @@ let
         }).home.sessionVariables.GREETING;
       expected = "hello";
     };
-    # A program reads its own settings as `cfg`, which its wrapper gives it.
     aProgramReadsItsSettingsAsCfg = {
       expr =
         (boxHomeWith {
@@ -412,7 +422,6 @@ let
         }).home.sessionVariables.GREETING;
       expected = "hello";
     };
-    # So does a GNOME extension.
     anExtensionReadsItsSettingsAsCfg = {
       expr =
         (boxHomeWith {
@@ -448,7 +457,6 @@ let
         }).dconf.settings."test/greeter".greeting;
       expected = "hello";
     };
-    # Every home knows its OS, from its host's system.
     everyHomeKnowsItsOs = {
       expr = {
         inherit (onBox) isDarwin isLinux;
@@ -512,9 +520,9 @@ let
       };
     # ~/.zshrc loads in the order the shell needs: the instant prompt first,
     # zshrc (sourced from the checkout, so an edit needs no rebuild) before
-    # oh-my-zsh so its plugins wrap the handlers there, fzf-tab after compinit
+    # oh-my-zsh, zoxide's hook right after oh-my-zsh, fzf-tab after compinit
     # and before the plugins that wrap widgets, the jump to the `chwd` folder
-    # after oh-my-zsh so it lands on the folder stack and in zoxide, and
+    # after zoxide's hook so it lands on the folder stack and in zoxide, and
     # syntax highlighting last.
     zshLoadsInOrder =
       let
@@ -524,6 +532,7 @@ let
           "p10k-instant-prompt"
           "source /home/alice/.dotfiles/home/programs/zsh/zshrc"
           "source $ZSH/oh-my-zsh.sh"
+          "zoxide init zsh"
           "fzf-tab/fzf-tab.plugin.zsh"
           "zsh-autosuggestions/zsh-autosuggestions.plugin.zsh"
           "&& gtwd"
@@ -533,6 +542,22 @@ let
       {
         expr = lib.sort (a: b: at a < at b) (lib.filter (step: lib.hasInfix step zshrc) steps);
         expected = steps;
+      };
+    # So mise wraps the command-not-found handler in handlers.zsh.
+    miseHookLoadsAfterZshrc =
+      let
+        zshrc = zshHome.home.file."./.zshrc".text;
+        at = step: lib.stringLength (lib.head (lib.splitString step zshrc));
+      in
+      {
+        expr = {
+          loads = lib.hasInfix "mise activate zsh" zshrc;
+          afterZshrc = at "source /home/alice/.dotfiles/home/programs/zsh/zshrc" < at "mise activate zsh";
+        };
+        expected = {
+          loads = true;
+          afterZshrc = true;
+        };
       };
     aProgramAppliesOnlyWhereItIsOn = {
       expr = {
