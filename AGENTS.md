@@ -106,6 +106,10 @@ Mac) can't run there: ask me to run it and paste the output back.
     aliases), and say why in a comment.
   - If an oh-my-zsh plugin in `home/programs/zsh/zsh.nix` gave the hook,
     remove the plugin, so the hook loads once.
+- **A skill lives with its program**, in `home/programs/<name>/skills/<skill>`.
+  The module links it with
+  `home.file.".agents/skills/<skill>" = mkSymlink ./skills/<skill>;`. Every
+  agent reads that folder; Claude through `~/.claude/skills`.
 - **An activation script that reads from the repo uses `checkoutPath ./path`**,
   quoted with `lib.escapeShellArg`. It gives the file's place in the checkout
   and has the same checks as `mkSymlink`. Don't build the path from
