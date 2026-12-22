@@ -755,8 +755,11 @@ Coding agents get their rules from [`AGENTS.md`](AGENTS.md). For Claude Code,
 runs `bin/rebuild`, `bin/autoclean`, `bin/update`, `sudo` or `git push`, and
 lets it lint, test, check and build without asking.
 
-`dotfiles.programs.codex.skills` links the same writing, scripting, and Herdr
-skills Claude uses. `dotfiles.programs.codex.personalGuidance` installs the
+Agent skills go in `~/.agents/skills`, which Codex and other agents read. Each
+program links its own there: hc from herdr-core, orca-cli from orca, crit's
+from crit, and the writing and scripting skills from claude. `~/.claude/skills`
+is a link to that folder, so Claude sees the same skills.
+`~/.codex/AGENTS.md` links to [`AGENTS.md`](home/programs/codex/AGENTS.md), the
 personal rule on agent credits and session links. `~/.codex/config.toml` links
 to [`config.toml`](home/programs/codex/config.toml) in this repo, which turns on
 auto-review: a second model answers Codex's approval requests. Its sandbox lets
