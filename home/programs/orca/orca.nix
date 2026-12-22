@@ -15,4 +15,7 @@
   # config file to manage. Its "Import from Warp" button scans this folder;
   # import the theme there once, then pick it as the dark terminal theme.
   xdg.dataFile."warp-terminal/themes/orca-dark.yaml" = mkSymlink ./themes/orca-dark.yaml;
+
+  # Linked so Orca's updates to it show up in git.
+  home.file.".agents/skills/orca-cli" = mkSymlink ./skills/orca-cli;
 }

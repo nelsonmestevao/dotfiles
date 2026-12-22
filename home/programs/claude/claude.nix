@@ -1,4 +1,5 @@
 {
+  cfg,
   config,
   lib,
   pkgs,
@@ -9,7 +10,7 @@
 {
   # ── Settings ──────────────────────────────────────────────────────────
   # Off by default: a user may keep their skills somewhere else.
-  options.skills = lib.mkEnableOption "this repo's skills, linked as ~/.claude/skills";
+  options.skills = lib.mkEnableOption "the shared skills in ~/.agents/skills, and ~/.claude/skills linked to it";
 
   # ── Packages ──────────────────────────────────────────────────────────
   home.packages = with pkgs; [
@@ -19,7 +20,16 @@
   ];
 
   # ── Symlinked Config Files ───────────────────────────────────────────
-  home.file.".claude/skills" = lib.mkIf config.dotfiles.programs.claude.skills (mkSymlink ./skills);
+  home.file.".agents/skills/plain-language-writing" = lib.mkIf cfg.skills (
+    mkSymlink ./skills/plain-language-writing
+  );
+  home.file.".agents/skills/scripting-conventions" = lib.mkIf cfg.skills (
+    mkSymlink ./skills/scripting-conventions
+  );
+  # Other agents read ~/.agents/skills. Claude reads only its own folder.
+  home.file.".claude/skills" = lib.mkIf cfg.skills {
+    source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.agents/skills";
+  };
 
   # Claude Code saves settings.json atomically, writing a tmp file next to the
   # symlink target after resolving only one level. A home.file symlink resolves

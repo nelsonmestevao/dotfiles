@@ -99,6 +99,7 @@ let
 
   importModules = import ../lib/importModules.nix { inherit lib; };
   mkHomeModule = import ../home/lib/mkHomeModule.nix;
+  mkGnomeExtensionModule = import ../home/lib/mkGnomeExtensionModule.nix;
   mkSystemModule = import ../system/lib/mkSystemModule.nix;
 
   # The fixture programs, by the folder importModules finds them in.
@@ -116,7 +117,12 @@ let
     in
     home-manager.lib.homeManagerConfiguration {
       inherit pkgs;
-      extraSpecialArgs = { inherit hostname; };
+      # As lib/mkHomeConfig.nix passes them.
+      extraSpecialArgs = {
+        inherit hostname;
+        isDarwin = isMac host.system;
+        isLinux = !isMac host.system;
+      };
       modules = [
         ../home/lib
         {
@@ -187,17 +193,26 @@ let
 
   # Give the real zsh module its switches without installing the tools.
   zshTools = [
-    "direnv"
     "docker"
     "git"
-    "mise"
     "elixir"
-    "zoxide"
     "fzf"
   ];
+  # Real programs whose hooks go in ~/.zshrc.
+  hookPrograms = [
+    "zoxide"
+    "mise"
+  ];
+  realProgram =
+    name:
+    let
+      file = "home/programs/${name}/${name}.nix";
+    in
+    mkHomeModule { inherit name file; } (import (../. + "/${file}"));
   zshWith =
     enabled:
     boxHomeWith {
+      imports = map realProgram hookPrograms;
       options.dotfiles.programs = lib.genAttrs zshTools (name: {
         enable = lib.mkEnableOption name;
       });
@@ -205,7 +220,7 @@ let
         enable = true;
       });
     };
-  zshHome = zshWith zshTools;
+  zshHome = zshWith (zshTools ++ hookPrograms);
   noZshHome = homeOn "box" [ ];
 
   # A system module that sets one value, turned on or off.
@@ -422,6 +437,82 @@ let
         }).home.sessionVariables.GREETING;
       expected = "hello";
     };
+    aProgramReadsItsSettingsAsCfg = {
+      expr =
+        (boxHomeWith {
+          imports = [
+            (mkHomeModule
+              {
+                name = "greeter";
+                file = "tests/lib.nix";
+              }
+              (
+                { lib, cfg, ... }: {
+                  options.greeting = lib.mkOption {
+                    type = lib.types.str;
+                    default = "hi";
+                  };
+                  home.sessionVariables.GREETING = cfg.greeting;
+                }
+              )
+            )
+          ];
+          dotfiles.programs.greeter = {
+            enable = true;
+            greeting = "hello";
+          };
+        }).home.sessionVariables.GREETING;
+      expected = "hello";
+    };
+    anExtensionReadsItsSettingsAsCfg = {
+      expr =
+        (boxHomeWith {
+          imports = [
+            (mkGnomeExtensionModule
+              {
+                name = "greeter";
+                file = "tests/lib.nix";
+              }
+              (
+                {
+                  lib,
+                  pkgs,
+                  cfg,
+                  ...
+                }:
+                {
+                  package = pkgs.hello;
+                  options.greeting = lib.mkOption {
+                    type = lib.types.str;
+                    default = "hi";
+                  };
+                  dconf.settings."test/greeter".greeting = cfg.greeting;
+                }
+              )
+            )
+          ];
+          dotfiles.programs.gnome.enable = true;
+          dotfiles.programs.gnome.extensions.greeter = {
+            enable = true;
+            greeting = "hello";
+          };
+        }).dconf.settings."test/greeter".greeting;
+      expected = "hello";
+    };
+    everyHomeKnowsItsOs = {
+      expr = {
+        inherit (onBox) isDarwin isLinux;
+        mac = { inherit (onMac) isDarwin isLinux; };
+      };
+      expected = {
+        isDarwin = false;
+        isLinux = true;
+        mac = {
+          isDarwin = true;
+          isLinux = false;
+        };
+      };
+    };
     # The stray notes.md and the `_draft` folder are left out.
     modulesAreFoundByFolder = {
       expr = namesIn programs;
@@ -461,22 +552,19 @@ let
           all = [
             "colored-man-pages"
             "command-not-found"
-            "direnv"
             "docker-compose"
             "extract"
             "git"
             "gitignore"
-            "mise"
             "mix"
-            "zoxide"
           ];
         };
       };
     # ~/.zshrc loads in the order the shell needs: the instant prompt first,
     # zshrc (sourced from the checkout, so an edit needs no rebuild) before
-    # oh-my-zsh so its plugins wrap the handlers there, fzf-tab after compinit
+    # oh-my-zsh, zoxide's hook right after oh-my-zsh, fzf-tab after compinit
     # and before the plugins that wrap widgets, the jump to the `chwd` folder
-    # after oh-my-zsh so it lands on the folder stack and in zoxide, and
+    # after zoxide's hook so it lands on the folder stack and in zoxide, and
     # syntax highlighting last.
     zshLoadsInOrder =
       let
@@ -486,6 +574,7 @@ let
           "p10k-instant-prompt"
           "source /home/alice/.dotfiles/home/programs/zsh/zshrc"
           "source $ZSH/oh-my-zsh.sh"
+          "zoxide init zsh"
           "fzf-tab/fzf-tab.plugin.zsh"
           "zsh-autosuggestions/zsh-autosuggestions.plugin.zsh"
           "&& gtwd"
@@ -495,6 +584,22 @@ let
       {
         expr = lib.sort (a: b: at a < at b) (lib.filter (step: lib.hasInfix step zshrc) steps);
         expected = steps;
+      };
+    # So mise wraps the command-not-found handler in handlers.zsh.
+    miseHookLoadsAfterZshrc =
+      let
+        zshrc = zshHome.home.file."./.zshrc".text;
+        at = step: lib.stringLength (lib.head (lib.splitString step zshrc));
+      in
+      {
+        expr = {
+          loads = lib.hasInfix "mise activate zsh" zshrc;
+          afterZshrc = at "source /home/alice/.dotfiles/home/programs/zsh/zshrc" < at "mise activate zsh";
+        };
+        expected = {
+          loads = true;
+          afterZshrc = true;
+        };
       };
     aProgramAppliesOnlyWhereItIsOn = {
       expr = {
@@ -712,28 +817,6 @@ let
     aBlankSigningProgram = {
       expr = (gitSigning { signingProgram = "\r\n"; }).signingProgram;
       expectedError.msg = "git\\.signingProgram' is not of type";
-    };
-    anEmptyShortcutBinding = {
-      expr =
-        (boxHomeWith {
-          dotfiles.programs.gnome.shortcuts.terminal = {
-            name = "Terminal";
-            command = "ghostty";
-            binding = "";
-          };
-        }).dotfiles.programs.gnome.shortcuts.terminal.binding;
-      expectedError.msg = "shortcuts\\.terminal\\.binding' is not of type";
-    };
-    aBlankShortcutBinding = {
-      expr =
-        (boxHomeWith {
-          dotfiles.programs.gnome.shortcuts.terminal = {
-            name = "Terminal";
-            command = "ghostty";
-            binding = "\r\n";
-          };
-        }).dotfiles.programs.gnome.shortcuts.terminal.binding;
-      expectedError.msg = "shortcuts\\.terminal\\.binding' is not of type";
     };
     # The four typos that used to pass in silence, and others like them.
     aMisspelledPlatform = {

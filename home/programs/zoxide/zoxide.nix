@@ -1,11 +1,5 @@
-{
-  pkgs,
-  ...
-}:
-{
-  home.packages = with pkgs; [
-    zoxide
-  ];
+_: {
+  programs.zoxide.enable = true;
 
   home.shellAliases = {
     j = "z";

@@ -47,6 +47,7 @@ let
     enableFor = import ../home/lib/enableFor.nix hostInfo;
     disableFor = import ../home/lib/disableFor.nix hostInfo;
     valueFor = import ../home/lib/valueFor.nix hostInfo;
+    inherit (pkgs.stdenv.hostPlatform) isDarwin isLinux;
   };
 in
 inputs.home-manager.lib.homeManagerConfiguration {

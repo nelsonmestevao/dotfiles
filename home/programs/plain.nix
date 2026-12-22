@@ -20,7 +20,6 @@ with pkgs;
     cloudflared
     colima
     cpufetch
-    crit
     ctop
     curl
     dconf2nix

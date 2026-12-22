@@ -49,7 +49,7 @@ layers:
 distribution **and macOS**. Most modules run everywhere; platform-specific ones
 like GNOME, Hyprland, or Vicinae are simply left disabled where they don't
 apply, and cross-platform modules (e.g. Ghostty, Docker) adapt their config per
-OS via `pkgs.stdenv.isDarwin`.
+OS with the `isDarwin` argument.
 
 - **`system/`** — OS-level configuration for both **NixOS** (Linux) and
 **nix-darwin** (macOS). It holds only what's truly necessary for the system
@@ -115,21 +115,31 @@ One with settings has its own folder there.
 > xdg.configFile."ghostty/config".source = ./config;
 > ```
 
+When Home Manager has a module for a program, the program's module uses it:
+`programs.<name>.enable = true` installs the package and adds the shell hook,
+only where the program is on. Short config that rarely changes goes in Nix,
+with the module's `settings` or `config`, and needs a rebuild to change. A
+long file, one I edit often, or one that an app or `mode` writes to stays a
+link made with `mkSymlink`. `mode` writes to the VS Code and Zed
+`settings.json` and to Ghostty's `config`, so those stay links.
+
 A module that only runs on one OS says so with `platforms = [ "linux" ]` or
 `[ "darwin" ]`, next to its config. Turning it on for a host on the other OS
 stops the build with a message that names the host, instead of failing deep
-inside a package build. Most modules run everywhere and leave it out.
+inside a package build. Most modules run everywhere and leave it out. A module
+that runs on both but differs a little, like a package only one OS needs,
+takes the `isDarwin` or `isLinux` argument.
 
 A program can also offer **settings** beside `enable`. It declares each one
-with `options.<setting>`, next to its config, and reads it from
-`config.dotfiles.programs.<name>.<setting>`. A user file sets it, with
-`enableFor` for the exceptions:
+with `options.<setting>`, next to its config, and reads it as `cfg.<setting>`:
+the wrapper hands each module its own settings as `cfg`. A user file sets it,
+with `enableFor` for the exceptions:
 
 ```nix
 # home/programs/zsh/zsh.nix
 options.showHost = lib.mkEnableOption "the host name in the prompt";
 
-home.sessionVariables.PROMPT_SHOW_HOST = lib.mkIf config.dotfiles.programs.zsh.showHost "1";
+home.sessionVariables.PROMPT_SHOW_HOST = lib.mkIf cfg.showHost "1";
 
 # home/users/nelson.nix
 dotfiles.programs.zsh.showHost = enableFor [ "server" ];
@@ -137,22 +147,24 @@ dotfiles.programs.zsh.showHost = enableFor [ "server" ];
 
 A misspelled setting stops the build with its name. So a module never checks
 a host name or a user name: it offers a setting, and the user file picks.
-System modules and GNOME extensions take `options` the same way.
+GNOME extensions take `options` and `cfg` the same way. System modules take
+`options` too, but get no `cfg`: they read a setting from
+`config.dotfiles.modules.<name>.<setting>`.
 
 If you move the checkout, set `dotfiles.directory` to an absolute path
 outside the Nix store. In zsh, run `dot` to go to that directory.
 
-A user's full name and each GNOME shortcut binding must have a value. To
-leave a Git signing key or program unset, omit the setting or use `null`.
-Empty strings and strings made up of whitespace fail evaluation.
+A user's full name must contain at least one non-whitespace character.
+The same rule applies to Git signing keys and programs. Omit either
+setting or use `null` to leave it unset.
 
 A setting can also gather things from other programs. GNOME's `shortcuts` is
 one: ghostty adds its own as `dotfiles.programs.gnome.shortcuts.terminal`, and
 the GNOME program writes every shortcut to dconf.
 
-Zsh loads the plugins for direnv, Docker Compose, Git, mise, Mix and zoxide
-only where you enable the matching program. Docker controls Docker Compose,
-Elixir controls Mix, and fzf controls fzf-tab.
+Zsh loads the plugins for Docker Compose, Git and Mix only where you enable
+the matching program. Docker controls Docker Compose, Elixir controls Mix,
+and fzf controls fzf-tab.
 
 One rule: a module returns a plain attribute set, with `lib.mkIf` on single
 values inside it. A body wrapped whole in `lib.mkIf` or `lib.mkMerge` stops
@@ -217,7 +229,9 @@ dotfiles.programs.mpv.enable = disableFor [ "server" ];                # everywh
 Each host also gets a role for its OS, `"linux"` or `"darwin"`. It comes from
 the host's `system`. Both `bin/setup` and the flake reject a role for the
 wrong OS. Use `enableFor [ "linux" ]` for programs that only run on Linux.
-Both names always work, even when no host runs that OS.
+Both names always work, even when no host runs that OS. That's for user files.
+A module checks the OS itself with `isDarwin` or `isLinux`, which come from
+`pkgs.stdenv.hostPlatform`, not from the roles.
 
 Use roles where you can. A new desktop then needs one line in
 `config/hosts.nix`, with no edits to the user files. Three rules keep this
@@ -687,8 +701,12 @@ bin/check --same main --why  # what changed since main, and why?
 
 It evaluates both sides at the same time and shows the warnings Nix printed
 for each. A commit never changes, so it keeps the commit's side in
-`.git/check-same` and the next run only evaluates the working tree. For a `nixos-<host>` or `darwin-<host>` check, `--why` compares the
-system derivations, since those checks only evaluate the system.
+`.git/check-same` and the next run only evaluates the working tree. If a
+cache entry is broken, the command evaluates the commit again. A cache
+write failure prints a warning and the comparison still runs.
+
+For a `nixos-<host>` or `darwin-<host>` check, `--why` compares the system
+derivations, since those checks only evaluate the system.
 
 Flakes only see tracked files, so `git add` a new file first. The command
 lists the untracked files it found, whatever their type.
@@ -748,8 +766,11 @@ Coding agents get their rules from [`AGENTS.md`](AGENTS.md). For Claude Code,
 runs `bin/rebuild`, `bin/autoclean`, `bin/update`, `sudo` or `git push`, and
 lets it lint, test, check and build without asking.
 
-`dotfiles.programs.codex.skills` links the same writing, scripting, and Herdr
-skills Claude uses. `dotfiles.programs.codex.personalGuidance` installs the
+Agent skills go in `~/.agents/skills`, which Codex and other agents read. Each
+program links its own there: hc from herdr-core, orca-cli from orca, crit's
+from crit, and the writing and scripting skills from claude. `~/.claude/skills`
+is a link to that folder, so Claude sees the same skills.
+`~/.codex/AGENTS.md` links to [`AGENTS.md`](home/programs/codex/AGENTS.md), the
 personal rule on agent credits and session links. `~/.codex/config.toml` links
 to [`config.toml`](home/programs/codex/config.toml) in this repo, which turns on
 auto-review: a second model answers Codex's approval requests. Its sandbox lets

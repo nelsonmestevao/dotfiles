@@ -2,7 +2,7 @@
 { name, file }:
 body:
 # body gets every module arg it names, like mkSymlink (see
-# lib/takesArgsOf.nix).
+# lib/takesArgsOf.nix), plus `cfg`, its own settings.
 import ../../lib/takesArgsOf.nix body (
   {
     config,
@@ -13,7 +13,7 @@ import ../../lib/takesArgsOf.nix body (
   let
     owner = "dotfiles.programs.gnome.extensions.${name}";
 
-    result = body args;
+    result = body (args // { cfg = config.dotfiles.programs.gnome.extensions.${name}; });
 
     # Besides its config and its `options` (see lib/moduleResult.nix), an
     # extension can return `package`, when it isn't pkgs.gnomeExtensions.<name>.

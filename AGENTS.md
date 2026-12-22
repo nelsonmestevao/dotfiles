@@ -20,8 +20,10 @@ to work here safely.
 - `home/programs/<name>/<name>.nix`: one Home Manager program per folder,
   wrapped by `home/lib/mkHomeModule.nix`. It adds the
   `dotfiles.programs.<name>.enable` option. A module adds its own settings
-  with `options.<setting>`. Every home module can take the `mkSymlink` and
-  `checkoutPath` arguments, from `home/lib/default.nix`.
+  with `options.<setting>` and reads them as `cfg.<setting>`. Every home
+  module can take the `mkSymlink` and `checkoutPath` arguments, from
+  `home/lib/default.nix`, and `isDarwin` and `isLinux`, from
+  `lib/mkHomeConfig.nix`.
 - `home/users/<username>.nix`: which programs a user gets, and where.
 - `system/modules/{nixos,darwin}/<name>/<name>.nix`: system modules, with
   `dotfiles.modules.<name>.enable`. A single NixOS option needs no module:
@@ -64,10 +66,10 @@ Mac) can't run there: ask me to run it and paste the output back.
   `home/users/*.nix`. A module should not check the host name or the user
   name.
 - **A value that differs per user or host is a setting.** The module declares
-  it with `options.<setting>` next to its config and reads it from
-  `config.dotfiles.programs.<name>.<setting>`. The user file sets it (the git
-  signing key works this way: `valueFor` names each host, and a host left out
-  signs nothing).
+  it with `options.<setting>` next to its config and reads it as
+  `cfg.<setting>`. The user file sets it as
+  `dotfiles.programs.<name>.<setting>` (the git signing key works this way:
+  `valueFor` names each host, and a host left out signs nothing).
 - **A module returns a plain attribute set.** Put `lib.mkIf` on single values
   inside it. A body wrapped whole in `lib.mkIf` or `lib.mkMerge` is an error
   that names the module. A body that is `if config.… then … else …` loops
@@ -75,6 +77,9 @@ Mac) can't run there: ask me to run it and paste the output back.
 - **Prefer roles over host names.** A new desktop should need one line in
   `config/hosts.nix`, not edits to user files. Naming a host the user has no
   home on is an error.
+- **Roles pick hosts; `isDarwin` checks the OS.** A user file uses
+  `enableFor [ "darwin" ]`. A module that differs by OS uses `isDarwin` or
+  `isLinux`, from `pkgs.stdenv.hostPlatform`.
 - **Mark one-OS modules** with `platforms = [ "linux" ]` or `[ "darwin" ]`
   next to the config. Turning one on for the wrong OS then fails with a clear
   message.
@@ -87,6 +92,24 @@ Mac) can't run there: ask me to run it and paste the output back.
   string, and keep the file in the program's folder. The file must exist in
   this repo, or the build fails. These are real links into this repo, so an
   edit takes effect on my live machine right away, with no rebuild.
+- **Use Home Manager's module when the program has one.** Turn on
+  `programs.<name>`: it installs the package and adds the shell hook, and
+  only where the program is on (`home/programs/tldr/tldr.nix` does this).
+  Your own aliases stay in `home.shellAliases`.
+  - Put config in Nix (`settings`, `config`) when it is short and I rarely
+    edit it. A rebuild for those edits is fine.
+  - Keep `mkSymlink` when the file is long, I edit it often, or an app or
+    `mode` writes to it. `mode` edits `home/programs/vscode/settings.json`,
+    `home/programs/zed/settings.json` and `home/programs/ghostty/config` in
+    the checkout, so those stay links.
+  - Turn off what the module adds that you didn't ask for (like eza's `ls`
+    aliases), and say why in a comment.
+  - If an oh-my-zsh plugin in `home/programs/zsh/zsh.nix` gave the hook,
+    remove the plugin, so the hook loads once.
+- **A skill lives with its program**, in `home/programs/<name>/skills/<skill>`.
+  The module links it with
+  `home.file.".agents/skills/<skill>" = mkSymlink ./skills/<skill>;`. Every
+  agent reads that folder; Claude through `~/.claude/skills`.
 - **An activation script that reads from the repo uses `checkoutPath ./path`**,
   quoted with `lib.escapeShellArg`. It gives the file's place in the checkout
   and has the same checks as `mkSymlink`. Don't build the path from

@@ -2,7 +2,7 @@
 { name, file }:
 body:
 # body gets every module arg it names, like pkgs and mkSymlink (see
-# lib/takesArgsOf.nix).
+# lib/takesArgsOf.nix), plus `cfg`, its own settings.
 import ../../lib/takesArgsOf.nix body (
   {
     config,
@@ -14,7 +14,7 @@ import ../../lib/takesArgsOf.nix body (
   let
     owner = "dotfiles.programs.${name}";
 
-    result = body args;
+    result = body (args // { cfg = config.dotfiles.programs.${name}; });
 
     # Besides its Home Manager config and its `options` (see
     # lib/moduleResult.nix), a module can return `platforms`, when it only runs
