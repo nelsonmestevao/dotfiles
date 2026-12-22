@@ -14,7 +14,6 @@
   home.file.".codex/config.toml" = mkSymlink ./config.toml;
 
   # Link only the shared skills so the user can still install others here.
-  home.file.".agents/skills/hc" = lib.mkIf cfg.skills (mkSymlink ../claude/skills/hc);
   home.file.".agents/skills/plain-language-writing" = lib.mkIf cfg.skills (
     mkSymlink ../claude/skills/plain-language-writing
   );

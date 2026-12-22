@@ -2,6 +2,7 @@
   lib,
   pkgs,
   isDarwin,
+  mkSymlink,
   ...
 }:
 {
@@ -12,4 +13,7 @@
       herdr-core
     ]
   );
+
+  # The hc skill, for agentic development.
+  home.file.".agents/skills/hc" = mkSymlink ./skills/hc;
 }
