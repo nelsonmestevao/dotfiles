@@ -169,6 +169,16 @@ let
   };
   inherit (nixpkgs.legacyPackages.x86_64-linux.gnomeExtensions) vitals printers;
 
+  shortcutBinding =
+    binding:
+    (boxHomeWith {
+      dotfiles.programs.gnome.shortcuts.terminal = {
+        inherit binding;
+        name = "Terminal";
+        command = "ghostty";
+      };
+    }).dotfiles.programs.gnome.shortcuts.terminal.binding;
+
   # Give the real zsh module its switches without installing the tools.
   zshTools = [
     "docker"
@@ -595,6 +605,10 @@ let
         off = false;
       };
     };
+    aShortcutKeepsItsBinding = {
+      expr = shortcutBinding "<Super>Return";
+      expected = "<Super>Return";
+    };
     aSystemModuleAppliesOnlyWhenItIsOn = {
       expr = {
         on = systemWith true;
@@ -785,6 +799,15 @@ let
     aHostWhereTheUserHasNoHome = {
       expr = onBox.enableFor [ "mac" ];
       expectedError.msg = "mac is a host where alice has no home";
+    };
+
+    anEmptyShortcutBinding = {
+      expr = shortcutBinding "";
+      expectedError.msg = "shortcuts\\.terminal\\.binding' is not of type";
+    };
+    aBlankShortcutBinding = {
+      expr = shortcutBinding " \t\r\n";
+      expectedError.msg = "shortcuts\\.terminal\\.binding' is not of type";
     };
 
     aFolderWithoutItsModule = {

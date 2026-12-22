@@ -7,6 +7,7 @@
 }:
 let
   inherit (cfg) shortcuts;
+  nonBlankStr = import ../../../lib/nonBlankStr.nix { inherit lib; };
 
   # Where dconf keeps the shortcut called `name`.
   shortcutPath = name: "org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/${name}";
@@ -38,7 +39,11 @@ with lib.hm.gvariant;
   options.shortcuts = lib.mkOption {
     type = lib.types.attrsOf (
       lib.types.submodule {
-        options = lib.genAttrs [ "name" "command" "binding" ] (_: lib.mkOption { type = lib.types.str; });
+        options = {
+          name = lib.mkOption { type = lib.types.str; };
+          command = lib.mkOption { type = lib.types.str; };
+          binding = lib.mkOption { type = nonBlankStr; };
+        };
       }
     );
     default = { };
