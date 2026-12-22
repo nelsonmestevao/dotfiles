@@ -49,7 +49,7 @@ layers:
 distribution **and macOS**. Most modules run everywhere; platform-specific ones
 like GNOME, Hyprland, or Vicinae are simply left disabled where they don't
 apply, and cross-platform modules (e.g. Ghostty, Docker) adapt their config per
-OS via `pkgs.stdenv.isDarwin`.
+OS with the `isDarwin` argument.
 
 - **`system/`** — OS-level configuration for both **NixOS** (Linux) and
 **nix-darwin** (macOS). It holds only what's truly necessary for the system
@@ -222,7 +222,9 @@ dotfiles.programs.mpv.enable = disableFor [ "server" ];                # everywh
 Each host also gets a role for its OS, `"linux"` or `"darwin"`. It comes from
 the host's `system`. Both `bin/setup` and the flake reject a role for the
 wrong OS. Use `enableFor [ "linux" ]` for programs that only run on Linux.
-Both names always work, even when no host runs that OS.
+Both names always work, even when no host runs that OS. That's for user files.
+A module checks the OS itself with `isDarwin` or `isLinux`, which come from
+`pkgs.stdenv.hostPlatform`, not from the roles.
 
 Use roles where you can. A new desktop then needs one line in
 `config/hosts.nix`, with no edits to the user files. Three rules keep this
