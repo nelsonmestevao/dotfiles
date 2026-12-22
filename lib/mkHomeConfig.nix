@@ -47,10 +47,7 @@ let
     enableFor = import ../home/lib/enableFor.nix hostInfo;
     disableFor = import ../home/lib/disableFor.nix hostInfo;
     valueFor = import ../home/lib/valueFor.nix hostInfo;
-    # From the host's system, not from pkgs, so reading them can't loop back
-    # through the module args.
-    isDarwin = lib.hasSuffix "-darwin" host.system;
-    isLinux = lib.hasSuffix "-linux" host.system;
+    inherit (pkgs.stdenv.hostPlatform) isDarwin isLinux;
   };
 in
 inputs.home-manager.lib.homeManagerConfiguration {
