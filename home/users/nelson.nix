@@ -72,8 +72,6 @@
   dotfiles.programs.cached-nix-shell.enable = true;
   dotfiles.programs.claude.skills = true;
   dotfiles.programs.cloudflared.enable = true;
-  dotfiles.programs.codex.skills = true;
-  dotfiles.programs.codex.personalGuidance = true;
   dotfiles.programs.colima.enable = enableFor [ "darwin" ];
   dotfiles.programs.copilot.enable = true;
   dotfiles.programs.cursor.enable = false;
