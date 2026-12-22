@@ -1,11 +1,12 @@
 {
+  cfg,
   config,
   lib,
   pkgs,
   ...
 }:
 let
-  inherit (config.dotfiles.programs.gnome) shortcuts;
+  inherit (cfg) shortcuts;
 
   # Where dconf keeps the shortcut called `name`.
   shortcutPath = name: "org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/${name}";
