@@ -74,53 +74,17 @@ def build(*names):
 class HomeShellTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # writeShellApplication puts runtimeInputs first on PATH, so give it
-        # the stand-ins when building. Let fzf do the filtering without a TTY.
-        expr = r"""
-          let
-            flake = builtins.getFlake (toString ./.);
-            pkgs = flake.inputs.nixpkgs.legacyPackages.${builtins.currentSystem};
-            stat = pkgs.writeShellScriptBin "stat" ''
-              link="''${!#}"
-              if [[ $link == "''${EXPIRE_DURING_SCAN:-}" ]]; then
-                ${pkgs.coreutils}/bin/unlink "$link" || exit "$?"
-              fi
-              if [[ $link == "''${FAIL_STAT:-}" ]]; then
-                printf 'stat failed for %s\n' "$link" >&2
-                exit 42
-              fi
-              exec ${pkgs.coreutils}/bin/stat "$@"
-            '';
-            scripts = import ./home/programs/scripts.nix {
-              pkgs = pkgs // {
-                coreutils = pkgs.buildEnv {
-                  name = "home-test-coreutils";
-                  paths = [ (pkgs.lib.hiPrio stat) pkgs.coreutils ];
-                };
-                nix = pkgs.writeShellScriptBin "nix" ''
-                  printf '%s\n' "$@" > "$HOME/nix-args"
-                  printf '1.0  beta'
-                  exit "$NIX_STATUS"
-                '';
-                fzf = pkgs.writeShellScriptBin "fzf" ''
-                  if [[ $FILTER == cancel ]]; then exit 130; fi
-                  if [[ -n $EXPIRE ]]; then unlink "$EXPIRE"; fi
-                  exec ${pkgs.fzf}/bin/fzf --exact --no-extended --filter="$FILTER" "$@"
-                '';
-                nvd = pkgs.writeShellScriptBin "nvd" ''printf '%s\n' "$@"'';
-                wakeonlan = pkgs.writeShellScriptBin "wakeonlan" ''printf '%s\n' "$@"'';
-              };
-            };
-          in pkgs.symlinkJoin { name = "home-scripts"; paths = builtins.attrValues scripts; }
-        """
-        result = subprocess.run(['nix', 'build', '--impure', '--no-link', '--print-out-paths', '--expr', expr],
-                                cwd=ROOT, text=True, stdout=subprocess.PIPE, check=True)
+        result = subprocess.run(
+            ['nix', 'build', '--impure', '--no-link', '--print-out-paths', '--file', 'tests/fixtures/home-shell.nix'],
+            cwd=ROOT, text=True, stdout=subprocess.PIPE, check=True,
+        )
         cls.bin = Path(result.stdout.strip()) / 'bin'
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix='home scripts ')
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
+        self.state_home = self.home / '.local/state'
 
     def helper(self, name, *args, **env):
         return subprocess.run([self.bin / name, *args], cwd=self.home, capture_output=True, text=True,
@@ -144,8 +108,8 @@ class HomeShellTest(unittest.TestCase):
     def test_pkgversion_requires_a_name(self):
         result = self.helper('pkgversion')
         self.assertEqual(result.returncode, 1)
-        self.assertEqual(result.stdout, 'Package name is required\n')
-        self.assertEqual(result.stderr, '')
+        self.assertEqual(result.stdout, '')
+        self.assertEqual(result.stderr, 'Package name is required\n')
         self.assertFalse((self.home / 'nix-args').exists())
 
     def test_wake_hades_address(self):
@@ -154,11 +118,19 @@ class HomeShellTest(unittest.TestCase):
         self.assertEqual(result.stdout, '2c:f0:5d:59:3c:0d\n')
 
     def generation(self, number, timestamp):
-        link = self.home / '.local/state/nix/profiles' / f'home-manager-{number}-link'
+        link = self.state_home / 'nix/profiles' / f'home-manager-{number}-link'
         link.parent.mkdir(parents=True, exist_ok=True)
         link.symlink_to(self.home)
         os.utime(link, (timestamp, timestamp), follow_symlinks=False)
         return link
+
+    def test_hm_diff_uses_xdg_state_home(self):
+        self.state_home = self.home / 'custom state'
+        older = self.generation(1, 100)
+        newer = self.generation(2, 101)
+        result = self.helper('hm-diff', XDG_STATE_HOME=str(self.state_home))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ['diff', str(older), str(newer)])
 
     def test_hm_diff_passes_the_older_generation_first(self):
         older = self.generation(12, 100)
@@ -228,8 +200,8 @@ class HomeShellTest(unittest.TestCase):
             with self.subTest(query=query):
                 result = self.helper('hm-diff', FILTER=query)
                 self.assertEqual(result.returncode, 1)
-                self.assertEqual(result.stdout, 'pick exactly 2 generations\n')
-                self.assertEqual(result.stderr, '')
+                self.assertEqual(result.stdout, '')
+                self.assertEqual(result.stderr, 'pick exactly 2 generations\n')
 
 
 class PackagedScriptTest(unittest.TestCase):
