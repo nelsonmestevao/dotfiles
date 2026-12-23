@@ -18,7 +18,6 @@
       "Bash(gh api *merge*)"
     ]
   },
-  "model": "opus",
   "worktree": {
     "baseRef": "fresh"
   },
