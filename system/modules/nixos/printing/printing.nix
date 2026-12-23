@@ -1,4 +1,5 @@
 {
+  lib,
   pkgs,
   ...
 }:
@@ -35,10 +36,14 @@ in
   hardware.printers.ensureDefaultPrinter = "Brother_HL_L3240CDW";
 
   # `model = "everywhere"` asks the printer for its capabilities, so lpadmin
-  # fails whenever the printer is off or on another network, and that failed
-  # every switch. Skip the unit (not fail it) until the printer's name resolves.
-  systemd.services.ensure-printers = {
+  # fails whenever the printer is off or on another network. NixOS runs lpadmin
+  # at the end of CUPS's own start, so that failure stopped CUPS and systemd
+  # started it again, every few seconds. Skip lpadmin until the printer's name
+  # resolves. CUPS keeps the queue it already has.
+  systemd.services.cups = {
     after = [ "avahi-daemon.service" ];
-    serviceConfig.ExecCondition = "${pkgs.getent}/bin/getent hosts ${printerHost}";
+    postStart = lib.mkBefore ''
+      ${pkgs.getent}/bin/getent hosts ${printerHost} >/dev/null || exit 0
+    '';
   };
 }
