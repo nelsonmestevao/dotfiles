@@ -8,6 +8,9 @@ made for each test.
 import json
 import os
 from pathlib import Path
+import re
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -477,17 +480,82 @@ class PackagedScriptTest(unittest.TestCase):
         self.assertIn('Copied .env', out)
         self.assertIn('nothing in', out)
         self.assertEqual((self.worktree('feature') / '.env').read_text(), 'SECRET=1\n')
-        self.assertIn('herdr.space=sp-new make deps && make db; exec', hc_commands.read_text())
+        # It runs in the new space's first tab. hc would add a second one.
+        self.assertIn('Started setup: make deps && make db', out)
+        self.assertIn("sh -c 'make deps && make db'\"]", self.herdr_commands())
+        self.assertFalse(hc_commands.exists())
 
         # A worktree that is there already is left as it is.
-        hc_commands.unlink()
+        (self.state / 'herdr-commands').unlink()
         self.run_it('herd', 'feature', cwd=project)
+        self.assertIn('space.new', self.herdr_commands())
+        self.assertNotIn('--argv', self.herdr_commands())
         self.assertFalse(hc_commands.exists())
 
         # --setup is asked for, so it runs either way, instead of herd.setup.
         self.run_it('herd', 'feature', '--setup', 'make test', cwd=project)
-        self.assertIn('make test; exec', hc_commands.read_text())
-        self.assertNotIn('make deps', hc_commands.read_text())
+        self.assertIn("sh -c 'make test'\"]", self.herdr_commands())
+        self.assertNotIn('make deps', self.herdr_commands())
+
+        # In a space that is open, it gets a tab of its own.
+        self.spaces(('sp9', 'feature', self.worktree('feature')))
+        self.run_it('herd', 'feature', '--setup', 'make test', cwd=project)
+        self.assertIn('space.select --id sp9', self.herdr_commands())
+        self.assertRegex(hc_commands.read_text(), "herdr\\.space=sp9 .*sh -c 'make test'; exec")
+
+    def test_herd_on_a_server_runs_setup_in_the_first_terminal(self):
+        project = self.herd_repo()
+        self.git('config', 'herd.setup', 'make deps', cwd=project)
+        self.no_herdr_app()
+        hc_commands = self.state / 'hc-commands'
+
+        out = self.run_it('herd', 'feature', cwd=project)
+        self.assertIn('Opened space feature', out)
+        self.assertIn('Started setup: make deps', out)
+        self.assertEqual(len(hc_commands.read_text().splitlines()), 1)
+        self.assertRegex(hc_commands.read_text(), r"--keep .*herdr\.space=sp\w+ .*sh -c 'make deps'; exec")
+
+        # With nothing to run, the space gets a plain shell.
+        hc_commands.unlink()
+        self.run_it('herd', 'feature', cwd=project)
+        self.assertRegex(hc_commands.read_text(), r'herdr\.space=sp\w+\n$')
+
+    def test_herd_leaves_a_shell_open_however_setup_ends(self):
+        project = self.herd_repo()
+        self.no_herdr_app()
+        shell = self.tmp / 'stand-ins/left-open'
+        shell.write_text('#!/usr/bin/env bash\necho left open\n')
+        shell.chmod(0o755)
+
+        def start(setup):
+            """Runs the line herd gives hc for setup, as hc does. Its shell only says it is there."""
+            (self.state / 'hc-commands').unlink(missing_ok=True)
+            self.run_it('herd', 'feature', '--setup', setup, cwd=project)
+            line = re.search(r'herdr\.space=\w+ (.*)', (self.state / 'hc-commands').read_text())[1]
+            return subprocess.Popen(['sh', '-c', line], env={**self.env, 'SHELL': str(shell)}, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+
+        for setup in ('true', 'exit 1', 'true &', 'true # a note', "echo 'it is quoted'"):
+            with self.subTest(setup):
+                self.assertTrue(start(setup).communicate(timeout=20)[0].endswith('left open\n'))
+
+        # Ctrl-C reaches every program in the terminal. It stops all of setup,
+        # not only the step that is running.
+        running = start('echo first; sleep 30; echo second')
+        self.assertEqual(running.stdout.readline(), 'first\n')
+        os.killpg(running.pid, signal.SIGINT)
+        self.assertEqual(running.communicate(timeout=20)[0].strip(), 'left open')
+
+    def no_herdr_app(self):
+        """Makes this a server: hc is there and herdr-app is not."""
+        # Not this machine's own herdr-app either. The stand-ins keep the
+        # tools that may share its folder.
+        stand_ins = self.tmp / 'stand-ins'
+        (stand_ins / 'herdr-app').unlink()
+        for tool in ('bash', 'git'):
+            (stand_ins / tool).symlink_to(shutil.which(tool))
+        self.env['PATH'] = ':'.join(folder for folder in self.env['PATH'].split(':')
+                                    if not (Path(folder) / 'herdr-app').exists())
 
     def test_herd_done_removes_a_merged_branch_its_worktree_and_its_space(self):
         project = self.herd_repo()

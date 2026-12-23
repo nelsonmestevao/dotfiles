@@ -23,11 +23,13 @@ A new worktree can get two things the repo's git config asks for:
   git config herd.copy .env      Copy .env from the main worktree. Each value
                                  is a path or a glob, like "config/*.local".
   git config herd.setup "mise install"
-                                 Run it in a new tab of the space. With more
-                                 than one value, they run one after another.
+                                 Run it in the first tab of the new space, which
+                                 stays open after. With more than one value, they
+                                 run one after another.
 
 Use --add to give a setting a second value, and --global to set it for every
-repo. --setup runs its command instead of herd.setup, new worktree or not.
+repo. --setup runs its command instead of herd.setup, new worktree or not. When
+the space is open already, the command gets a new tab in it.
 
 When you are done with a branch, --done removes its worktree, deletes the
 branch, and closes its space. It asks first when the branch is not merged into
@@ -50,7 +52,7 @@ Options:
   -h --help              Show this screen.
   -v --version           Show version.
   -r --remote=<remote>   Remote to look for branches in [default: origin].
-  -s --setup=<cmd>       Run <cmd> in a new tab of the space (stays open after).
+  -s --setup=<cmd>       Run <cmd> in the space (its tab stays open after).
   -p --pr=<pr>           Open the branch of a pull request: its number or URL.
   --done                 Remove the branch, its worktree and its space.
   -f --force             With --done: don't ask, and throw away work not committed.
@@ -64,6 +66,7 @@ Needs from your system:
 import glob
 import json
 import os
+import shlex
 import shutil
 import sys
 import uuid
@@ -207,16 +210,29 @@ def herdr_do(*args):
     # A command with nothing to report may print nothing.
     return json.loads(p.output) if p.output.strip() else {}
 
-def open_space(name, path, spaces):
-    """Show the space on path, making it if needed. Returns its id."""
+def setup_line(cmd):
+    """The shell line that runs cmd and comes back however it ends, so a shell can follow.
+
+    cmd gets a shell of its own, so an exit, a "&" or a comment in it ends
+    there. Ctrl-C stops that shell, and the trap keeps this one.
+    """
+    return f"trap : INT; sh -c {shlex.quote(cmd)}"
+
+def open_space(name, path, spaces, setup):
+    """Show the space on path, making it if needed, and run setup in it, if any."""
     space = space_on(spaces, path)
     if space:
         herdr_do("space.select", "--id", space["id"])
         success(f"Switched to space {space['name']}")
-        return space["id"]
-    space_id = herdr_do("space.new", "--name", name, "--folder", path)["space"]
+        if setup:
+            run_in_new_tab(setup, path, space["id"])
+        return
+    # The first tab runs setup. Herdr opens a shell there when setup ends.
+    program = ["--argv", json.dumps(["sh", "-c", setup_line(setup)])] if setup else []
+    herdr_do("space.new", "--name", name, "--folder", path, *program)
     success(f"Opened space {name}")
-    return space_id
+    if setup:
+        success(f"Started setup: {setup}")
 
 def close_space(space):
     # Herdr asks before it closes a space, unless told it was confirmed.
@@ -247,8 +263,8 @@ def hc_space_on(path):
             return space_id, terminal.get("where", space_id)
     return None, None
 
-def open_space_hc(path):
-    """Find or make the space on path with hc alone. Returns its id.
+def open_space_hc(path, setup):
+    """Find or make the space on path with hc alone, and run setup in it, if any.
 
     Without herdr-app nothing can switch the window to the space. But a shell
     labeled with a space id Herdr doesn't know becomes a new space, named
@@ -257,17 +273,25 @@ def open_space_hc(path):
     space_id, where = hc_space_on(path)
     if space_id:
         success(f"Already open in space {where}")
-        return space_id
+        if setup:
+            run_in_new_tab(setup, path, space_id)
+        return
     space_id = f"sp{uuid.uuid4().hex}"
-    p = !(hc run --bg --no-parent --keep --cwd @(path) --label @(f"herdr.space={space_id}"))
+    program = [then_shell(setup)] if setup else []
+    p = !(hc run --bg --no-parent --keep --cwd @(path) --label @(f"herdr.space={space_id}") @(program))
     if p.returncode != 0:
         error(f"Could not start a shell for the space: {(p.errors or '').strip()}")
     success(f"Opened space {os.path.basename(path)}; find it in the Herdr sidebar")
-    return space_id
+    if setup:
+        success(f"Started setup: {setup}")
 
-def run_setup(cmd, path, space_id):
-    """Run cmd in its own tab of the space, then leave a shell there."""
-    p = !(hc run --bg --no-parent --cwd @(path) --label @(f"herdr.space={space_id}") @(f'{cmd}; exec "${{SHELL:-sh}}"'))
+def then_shell(cmd):
+    """The line that has hc run cmd, then leave a shell in its terminal."""
+    return f'{setup_line(cmd)}; exec "${{SHELL:-sh}}"'
+
+def run_in_new_tab(cmd, path, space_id):
+    """Run cmd in a space that is open already. Herdr gives its terminal a tab of its own."""
+    p = !(hc run --bg --no-parent --cwd @(path) --label @(f"herdr.space={space_id}") @(then_shell(cmd)))
     if p.returncode != 0:
         error(f"Could not start setup: {(p.errors or '').strip()}")
     success(f"Started setup: {cmd}")
@@ -390,12 +414,12 @@ def main(args):
             add_worktree(branch, path, remote, fetched)
         prepare_worktree(path, main_path)
 
-    space_id = open_space(name, path, spaces) if app else open_space_hc(path)
-
     # herd.setup is for a new worktree. --setup is asked for, so it always runs.
     setup = args["--setup"] or (" && ".join(git_config("herd.setup")) if created else None)
-    if setup:
-        run_setup(setup, path, space_id)
+    if app:
+        open_space(name, path, spaces, setup)
+    else:
+        open_space_hc(path, setup)
 
 
 if __name__ == "__main__":
