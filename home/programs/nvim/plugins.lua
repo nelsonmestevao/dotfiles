@@ -24,6 +24,12 @@ vim.opt.rtp:prepend(lazypath)
 
 -- Configure Plugins
 
+-- The plugins that work on a buffer's text load on these: before nvim reads
+-- the first file or piped input, so their FileType autocmds are in place
+-- when it sets the file type. On a start with neither, they load right after
+-- the first screen, for a buffer that gets its file type by hand.
+local first_text = { "BufReadPre", "BufNewFile", "StdinReadPre", "VeryLazy" }
+
 local plugins = {
   {
     "projekt0n/github-nvim-theme",
@@ -61,8 +67,20 @@ local plugins = {
   },
   {
     "nvim-lualine/lualine.nvim",
+    -- Draw the status line right after the first screen, not during startup.
+    event = "VeryLazy",
     dependencies = { "nvim-tree/nvim-web-devicons" },
+    init = function()
+      -- The dashboard reads 'laststatus' when it opens, hides the status
+      -- line, and puts the value back when it closes. It opens before
+      -- lualine loads, so give it lualine's value to put back.
+      vim.o.laststatus = 3
+      -- Until lualine loads, show a blank line, not the built-in one.
+      vim.o.statusline = " "
+    end,
     config = function()
+      -- setup() shows the status line. Keep it hidden on the dashboard.
+      local laststatus = vim.o.laststatus
       require("lualine").setup({
         options = {
           theme = "auto",
@@ -80,6 +98,7 @@ local plugins = {
           lualine_z = { { "location", separator = { right = "" } } },
         },
       })
+      vim.o.laststatus = laststatus
     end,
   },
   {
@@ -114,7 +133,22 @@ local plugins = {
     -- master API, which crashes under treesitter's `main` branch). Requires
     -- Neovim 0.11+.
     tag = "v0.2.2",
-    dependencies = { "nvim-lua/plenary.nvim" },
+    -- telescope-ui-select's config sets telescope up too, so they load
+    -- together.
+    dependencies = { "nvim-lua/plenary.nvim", "nvim-telescope/telescope-ui-select.nvim" },
+    -- Load on `:Telescope` or the first press. lazy.nvim then replays the key.
+    cmd = "Telescope",
+    keys = {
+      "<leader>ff",
+      "<leader>fp",
+      "<leader>fg",
+      "<leader>fb",
+      "<leader>fm",
+      "<leader>fr",
+      "<leader>fs",
+      "<leader>fc",
+      "<leader>fh",
+    },
     config = function()
       local builtin = require("telescope.builtin")
 
@@ -131,6 +165,23 @@ local plugins = {
   },
   {
     "nvim-telescope/telescope-ui-select.nvim",
+    -- Loads with telescope, or on the first menu, like a code action's.
+    lazy = true,
+    init = function()
+      local select = vim.ui.select
+      local function load_then_select(...)
+        -- A plugin can keep a copy of this function and call it after the
+        -- load (nvim-nio does), so check that it is still the menu.
+        if vim.ui.select == load_then_select then
+          -- Put nvim's own menu back first: if the load fails, the call
+          -- below shows that one, and can't come back here.
+          vim.ui.select = select
+          require("lazy").load({ plugins = { "telescope-ui-select.nvim" } })
+        end
+        return vim.ui.select(...)
+      end
+      vim.ui.select = load_then_select
+    end,
     config = function()
       require("telescope").setup({
         defaults = {
@@ -154,10 +205,10 @@ local plugins = {
     -- `vim.treesitter` APIs. See https://github.com/nvim-treesitter/nvim-treesitter.
     "nvim-treesitter/nvim-treesitter",
     branch = "main",
-    -- Lazy-load when a file is opened. `BufReadPre`/`BufNewFile` fire *before*
-    -- `FileType`, so the highlight autocmd registered in `config` is in place
-    -- before the opened buffer's `FileType` fires and reliably catches it.
-    event = { "BufReadPre", "BufNewFile" },
+    -- Load with the first text (see `first_text`): the highlight autocmd
+    -- registered in `config` has to be in place before the buffer's
+    -- `FileType` fires.
+    event = first_text,
     build = ":TSUpdate",
     config = function()
       local ts = require("nvim-treesitter")
@@ -206,9 +257,6 @@ local plugins = {
         "xonsh", -- added above
         "zig",
       })
-
-      -- Open files unfolded; folds are computed from the syntax tree (below).
-      vim.o.foldlevelstart = 99
 
       -- Wire up highlighting, indentation and folding for every buffer whose
       -- language has a parser. Missing-but-available parsers are installed in
@@ -420,6 +468,18 @@ local plugins = {
   {
     "nvim-neo-tree/neo-tree.nvim",
     branch = "v3.x",
+    -- Load right after the first screen, not during startup.
+    event = "VeryLazy",
+    init = function()
+      -- neo-tree shows a directory in place of netrw. One given at startup
+      -- opens before the first screen, so load at once for it.
+      for _, arg in ipairs(vim.fn.argv()) do
+        if vim.fn.isdirectory(arg) == 1 then
+          require("lazy").load({ plugins = { "neo-tree.nvim" } })
+          break
+        end
+      end
+    end,
     dependencies = {
       "nvim-lua/plenary.nvim",
       "nvim-tree/nvim-web-devicons",
@@ -460,6 +520,29 @@ local plugins = {
   {
     "akinsho/toggleterm.nvim",
     version = "*",
+    -- Load on a command or the first press. lazy.nvim then replays the key.
+    -- The terminal keys are here too, so they work in any terminal.
+    cmd = {
+      "TermExec",
+      "TermSelect",
+      "ToggleTerm",
+      "ToggleTermSendCurrentLine",
+      "ToggleTermSendVisualLines",
+      "ToggleTermSendVisualSelection",
+      "ToggleTermSetName",
+      "ToggleTermToggleAll",
+    },
+    keys = {
+      { "<leader>st", mode = { "n", "t" } },
+      "<leader>sa",
+      "<leader>sv",
+      "<leader>sh",
+      { "<C-h>", mode = "t" },
+      { "<C-j>", mode = "t" },
+      { "<C-k>", mode = "t" },
+      { "<C-l>", mode = "t" },
+      { "<C-c><C-c>", mode = { "n", "v" } },
+    },
     config = function()
       require("toggleterm").setup({
         size = function(term)
@@ -493,7 +576,20 @@ local plugins = {
   -- Tests
   {
     "nvim-neotest/neotest",
-    event = { "BufReadPost", "BufNewFile" },
+    -- Load on `:Neotest` or the first press, not with every file. lazy.nvim
+    -- then replays the key.
+    cmd = "Neotest",
+    keys = {
+      "<leader>tt",
+      "<leader>tT",
+      "<leader>tS",
+      "<leader>tr",
+      "<leader>ts",
+      "<leader>ta",
+      "<leader>to",
+      "<leader>tp",
+      "<leader>tw",
+    },
     dependencies = {
       "nvim-neotest/nvim-nio",
       "nvim-lua/plenary.nvim",
@@ -542,6 +638,9 @@ local plugins = {
   -- Git
   {
     "lewis6991/gitsigns.nvim",
+    -- Load right after the first screen. setup() then attaches to the files
+    -- that are already open.
+    event = "VeryLazy",
     config = function()
       require("gitsigns").setup({
         -- Blame the cursor's line at its end, in git-blame.nvim's old format.
@@ -595,6 +694,9 @@ local plugins = {
   },
   {
     "RRethy/nvim-treesitter-endwise",
+    -- Load with nvim-treesitter (see `first_text`). Loaded at startup, it
+    -- would bring nvim-treesitter along.
+    event = first_text,
     -- No config needed: endwise auto-attaches via built-in Neovim treesitter APIs.
     dependencies = { "nvim-treesitter/nvim-treesitter" }, -- if you install parsers with `nvim-treesitter`
   },
@@ -617,6 +719,8 @@ local plugins = {
   -- LSPs
   {
     "neovim/nvim-lspconfig",
+    -- Load with the first text (see `first_text`), like nvim-treesitter.
+    event = first_text,
     config = function()
       -- nvim 0.11+ API: configure servers with vim.lsp.config and turn them
       -- on with vim.lsp.enable. nvim-lspconfig ships the base configs under

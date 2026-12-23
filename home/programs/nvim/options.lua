@@ -38,6 +38,12 @@ vim.opt.spelllang = "en"
 vim.opt.splitbelow = true
 vim.opt.splitright = true
 
+-- ## Folding
+
+-- Open files unfolded. plugins.lua folds them by the syntax tree. A window
+-- takes this value before nvim-treesitter loads, so it is set here.
+vim.opt.foldlevelstart = 99
+
 -- ## Searching
 vim.opt.hlsearch = true -- highlights the term you search for
 
