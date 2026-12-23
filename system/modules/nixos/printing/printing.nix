@@ -39,11 +39,14 @@ in
   # fails whenever the printer is off or on another network. NixOS runs lpadmin
   # at the end of CUPS's own start, so that failure stopped CUPS and systemd
   # started it again, every few seconds. Skip lpadmin until the printer's name
-  # resolves. CUPS keeps the queue it already has.
+  # resolves. The name can resolve while the printer doesn't answer, so with
+  # `set +e` a failed lpadmin only leaves its error in the log. CUPS keeps the
+  # queue it already has.
   systemd.services.cups = {
     after = [ "avahi-daemon.service" ];
     postStart = lib.mkBefore ''
       ${pkgs.getent}/bin/getent hosts ${printerHost} >/dev/null || exit 0
+      set +e
     '';
   };
 }
