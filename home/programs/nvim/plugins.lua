@@ -734,7 +734,6 @@ local plugins = {
       local servers = {
         bashls = { "bash-language-server" },
         clangd = { "clangd" },
-        copilot = { "copilot-language-server" },
         expert = { "expert" },
         -- gopls runs `go env` to find the project, and Go comes from mise.
         gopls = { "gopls", "go" },
@@ -822,20 +821,6 @@ local plugins = {
         },
       })
 
-      -- Keep Copilot away from Haskell and C files, as Supermaven was: never
-      -- send them to the server. Neovim opens `.h` headers as C++, so skip
-      -- them by name. Everywhere else, use the git root like nvim-lspconfig
-      -- does.
-      vim.lsp.config("copilot", {
-        root_dir = function(bufnr, on_dir)
-          local private = { "haskell", "lhaskell", "cabal", "c" }
-          if vim.list_contains(private, vim.bo[bufnr].filetype) or vim.api.nvim_buf_get_name(bufnr):match("%.h$") then
-            return
-          end
-          on_dir(vim.fs.root(bufnr, ".git"))
-        end,
-      })
-
       -- HLS keeps semantic tokens off unless asked. nvim requests them anyway,
       -- so turn them on: better highlighting, and no error in lsp.log for
       -- every Haskell file. HLS formats with ormolu unless a fourmolu.yaml
@@ -870,8 +855,6 @@ local plugins = {
       })
 
       vim.lsp.enable(enabled)
-      -- Show Copilot's suggestions as ghost text.
-      vim.lsp.inline_completion.enable()
 
       -- ── Formatting ─────
       -- nvim starts a buffer's servers when it sets the file type. Note the
@@ -947,9 +930,9 @@ local plugins = {
       -- `K` needs no map: nvim maps it to hover in a buffer whose server can
       -- hover, and leaves it alone elsewhere, like in a help file.
       --
-      -- `gd` goes to the definition only where a server can find one. Copilot
-      -- attaches almost everywhere and can't, so without the check `gd` would
-      -- lose vim's own jump in every file.
+      -- `gd` goes to the definition only where a server can find one. A
+      -- server that only lints or formats can't, so without the check `gd`
+      -- would lose vim's own jump in its files.
       vim.api.nvim_create_autocmd("LspAttach", {
         group = vim.api.nvim_create_augroup("lsp_keymaps", { clear = true }),
         callback = function(event)
@@ -987,24 +970,15 @@ local plugins = {
         end)
       end, { noremap = true, silent = true })
       vim.keymap.set("i", "<C-Space>", vim.lsp.completion.get, { desc = "Ask the language server for completions" })
-      -- <C-y> takes Copilot's suggestion first, as it did with Supermaven.
-      -- With none showing, it accepts the menu item, the only key that does.
-      -- 'autocomplete' never selects an item for you, so it takes the first
-      -- one when nothing is selected. Neovim can't accept one word of a
-      -- suggestion, so <C-j> moves to the next suggestion instead.
+      -- <C-y> accepts the menu item, the only key that does. 'autocomplete'
+      -- never selects an item for you, so it takes the first one when
+      -- nothing is selected.
       vim.keymap.set("i", "<C-y>", function()
-        if vim.lsp.inline_completion.get() then
-          -- Close the menu too, or its next key would undo the suggestion.
-          return vim.fn.pumvisible() == 1 and "<C-e>" or ""
-        end
         if vim.fn.pumvisible() == 1 and vim.fn.complete_info({ "selected" }).selected == -1 then
           return "<C-n><C-y>"
         end
         return "<C-y>"
-      end, { expr = true, desc = "Accept the Copilot suggestion or the menu item" })
-      vim.keymap.set("i", "<C-j>", function()
-        vim.lsp.inline_completion.select()
-      end, { desc = "Show the next Copilot suggestion" })
+      end, { expr = true, desc = "Accept the menu item" })
       vim.keymap.set("n", "<leader>gf", format, { desc = "Format the file with its language server" })
       vim.keymap.set({ "n", "v" }, "<leader>ca", vim.lsp.buf.code_action)
     end,
