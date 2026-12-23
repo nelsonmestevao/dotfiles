@@ -95,7 +95,7 @@ with pkgs;
     ;
 
   inherit (kdePackages) kdenlive;
-  inherit (llvmPackages_20) clang-tools;
+  inherit (llvmPackages_21) clang-tools;
   inherit (unstable) beeper;
 
   # Named after the program, not the package.
