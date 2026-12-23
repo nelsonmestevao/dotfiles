@@ -28,20 +28,27 @@ Needs from your system:
 """
 
 from pathlib import Path
-from subprocess import PIPE, STDOUT, run
+from subprocess import CalledProcessError, PIPE, STDOUT, run
 
 import os
 import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from spellbook import command, command_output, error, log_warn, parse_args, success
+from spellbook import error, log_warn, parse_args, success
+
+# The other commands of this package, for their functions. package.nix puts
+# them next to this script. Running them as commands would start xonsh again
+# for each one.
+import caffeine
+import notifications
+import theme
 
 
 MACOS = sys.platform == "darwin"
 
 # The settings each mode sets, in the order change_to applies them. Each one
-# has a get_<name> and a set_<name> function.
+# has a function in SETTERS and one in GETTERS.
 MODES = {
     "chill": {
         "theme": "dark",
@@ -115,24 +122,6 @@ def replace_line(file, prefix, rest):
 
 # --- Settings ----------------------------------------------------------------
 
-def get_theme():
-    return command_output("theme", "status")
-
-def set_theme(value):
-    command("theme", value)
-
-def get_caffeine():
-    return command_output("caffeine", "status")
-
-def set_caffeine(value):
-    command("caffeine", value)
-
-def get_notifications():
-    return command_output("notifications", "status")
-
-def set_notifications(value):
-    command("notifications", value)
-
 def get_opacity():
     return read_line(ghostty_config(), "background-opacity = ")
 
@@ -158,18 +147,18 @@ def set_terminal_font_size(value):
     replace_line(zed_settings(), '"font_size": ', f"{value},")
 
 SETTERS = {
-    "theme": set_theme,
-    "caffeine": set_caffeine,
-    "notifications": set_notifications,
+    "theme": theme.set_theme_to,
+    "caffeine": caffeine.set_caffeine,
+    "notifications": notifications.set_notifications,
     "opacity": set_opacity,
     "editor_font_size": set_editor_font_size,
     "terminal_font_size": set_terminal_font_size,
 }
 
 GETTERS = {
-    "theme": get_theme,
-    "caffeine": get_caffeine,
-    "notifications": get_notifications,
+    "theme": theme.get_current_theme,
+    "caffeine": caffeine.get_caffeine_status,
+    "notifications": notifications.get_notifications_status,
     "opacity": get_opacity,
     "editor_font_size": get_editor_font_size,
     "terminal_font_size": get_terminal_font_size,
@@ -239,7 +228,7 @@ def toggle_keyboard_light():
 
 def main(args):
     if args["--theme"]:
-        print(get_theme())
+        print(theme.get_current_theme())
     elif args["--keyboard"]:
         toggle_keyboard_light()
     elif args["status"]:
@@ -250,6 +239,11 @@ def main(args):
         change_to("demo")
 
 if __name__ == "__main__":
-    main(parse_args(__doc__, __file__, version="0.8.0"))
+    args = parse_args(__doc__, __file__, version="0.8.0")
+    try:
+        main(args)
+    except CalledProcessError as failed:
+        # A command that reads or sets a setting. It has shown why itself.
+        error(f"{' '.join(failed.cmd)} failed")
 
 # vim: ft=xonsh

@@ -9,6 +9,12 @@ let
   setDotfiles = pkgs.lib.optionalString (
     dotfilesDirectory != null
   ) "--set-default DOTFILES ${pkgs.lib.escapeShellArg dotfilesDirectory}";
+
+  # For the keyboard light. It builds only on Linux, where the Framework
+  # keyboard is. On a Mac, mode -k says it cannot reach the light.
+  qmkHid = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux "--prefix PATH : ${
+    pkgs.lib.makeBinPath [ pkgs.qmk_hid ]
+  }";
 in
 mkXonshPackage {
   pname = "mode";
@@ -21,17 +27,12 @@ mkXonshPackage {
     mode = ./mode.xsh;
   };
 
-  # mode runs the other three commands.
+  # mode imports the other three scripts, so they go next to it.
   postInstall = ''
-    wrapProgram "$out/bin/mode" \
-      --prefix PATH : "$out/bin:${
-        pkgs.lib.makeBinPath (
-          with pkgs;
-          # Builds only on Linux, where the Framework keyboard is. On a Mac,
-          # mode -k says it cannot reach the keyboard light.
-          lib.optional stdenv.hostPlatform.isLinux qmk_hid
-        )
-      }" ${setDotfiles}
+    for script in theme caffeine notifications; do
+      ln -s "$out/libexec/$script/$script" "$out/libexec/mode/$script.xsh"
+    done
+    wrapProgram "$out/bin/mode" ${qmkHid} ${setDotfiles}
   '';
 
   meta = {

@@ -315,6 +315,18 @@ class PackagedScriptTest(unittest.TestCase):
             self.assertIn('notifications: not on macOS, left as they are', chill)
         self.assertTrue(self.run_it('mode', 'status').startswith('chill'))
 
+    def test_mode_stops_with_one_line_when_a_setting_fails(self):
+        self.write('home/programs/ghostty/config', 'background-opacity = 1\nfont-size = 26\n')
+        # What sets the theme, the first setting of a mode: GNOME's, then macOS's.
+        for name in ('gsettings', 'osascript'):
+            (self.tmp / 'stand-ins' / name).write_text('#!/usr/bin/env bash\nexit 1\n')
+
+        output = self.run_it('mode', 'chill')
+        self.assertRegex(output, r'^(gsettings set|osascript) .* failed')
+        self.assertEqual(len(output.splitlines()), 1, output)
+        # It stopped there, before the settings that come after the theme.
+        self.assertIn('background-opacity = 1\n', (self.dotfiles / 'home/programs/ghostty/config').read_text())
+
     def test_mode_needs_the_checkout(self):
         del self.env['DOTFILES']
         self.assertIn('DOTFILES: must point to the dotfiles checkout', self.run_it('mode', 'status'))
