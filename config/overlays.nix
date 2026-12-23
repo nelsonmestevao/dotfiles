@@ -29,13 +29,27 @@ in
     # Fixed in herdr-app's commit 558cf56 (herdrdev/herdr-app#362), after
     # 0.1.12. A build between releases may already have it, so this warns on
     # any new version: that is when someone has to look.
+    #
+    # Since nixos-26.11, the Rust build hook sets ZSTD_SYS_USE_PKG_CONFIG, so
+    # the zstd-sys crate links the system libzstd instead of its own copy.
+    # herdr-app-nix doesn't list zstd yet, so the build can't find it.
     herdr-app =
-      final.expiry.expiresWhen (prev.herdr-app.version != "0.1.11")
-        "herdr-app is now ${prev.herdr-app.version}. If it has upstream commit 558cf56, drop its patch in config/overlays.nix."
+      let
+        upstreamHasZstd = builtins.any (p: prev.lib.getName p == "zstd") (
+          prev.herdr-app.buildInputs or [ ]
+        );
+      in
+      final.expiry.expiresWhen upstreamHasZstd
+        "herdr-app-nix now lists zstd. Drop zstd from herdr-app's buildInputs in config/overlays.nix."
         (
-          prev.herdr-app.overrideAttrs (old: {
-            patches = (old.patches or [ ]) ++ [ ../home/programs/herdr-app/focus-ring-follows-keyboard.patch ];
-          })
+          final.expiry.expiresWhen (prev.herdr-app.version != "0.1.11")
+            "herdr-app is now ${prev.herdr-app.version}. If it has upstream commit 558cf56, drop its patch in config/overlays.nix."
+            (
+              prev.herdr-app.overrideAttrs (old: {
+                patches = (old.patches or [ ]) ++ [ ../home/programs/herdr-app/focus-ring-follows-keyboard.patch ];
+                buildInputs = (old.buildInputs or [ ]) ++ [ final.zstd ];
+              })
+            )
         );
   })
   # Packages taken straight from a flake that has no overlay of its own.
