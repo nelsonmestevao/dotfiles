@@ -1,5 +1,4 @@
 {
-  config,
   lib,
   pkgs,
   isDarwin,
@@ -92,7 +91,4 @@ in
   home.sessionPath = [ "$HOME/.mix/escripts" ];
 
   home.file.".iex.exs" = mkSymlink ./iex.exs;
-  home.file.".default-mix-commands" = lib.mkIf config.dotfiles.programs.mise.enable (
-    mkSymlink ./default-mix-commands
-  );
 }
