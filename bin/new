@@ -36,8 +36,9 @@ PROGRAM_TEMPLATE = """\
   # Only on one OS? Say so, and enabling it elsewhere is a clear error.
   # platforms = [ "linux" ];
 
-  # Differs by OS? Add isDarwin or isLinux to the arguments.
-  # home.packages = lib.optional isDarwin pkgs.something;
+  # Differs by OS? Add lib and isDarwin (or isLinux) to the arguments, and
+  # add to the list below:
+  # ++ lib.optional isDarwin pkgs.something;
 
   # A setting for user files, read as cfg.someSetting (add lib and cfg to the
   # arguments).
