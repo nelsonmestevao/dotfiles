@@ -7,20 +7,22 @@
 # `network-online.target` can't hold it: that target is reached once, at boot,
 # and stays reached through every sleep.
 #
-# "The network" is a default route. NetworkManager's own answer (`nm-online`)
-# won't do: it says "connected" as soon as the Docker and Tailscale links are
-# back, long before Wi-Fi.
+# "The network" is a default route whose link is up. NetworkManager's own
+# answer (`nm-online`) won't do: it says "connected" as soon as the Docker and
+# Tailscale links are back, long before Wi-Fi.
 { pkgs }:
 pkgs.lib.getExe (
   pkgs.writeShellApplication {
     name = "wait-for-network";
     runtimeInputs = with pkgs; [
       coreutils
+      gnugrep
       iproute2
     ];
     text = ''
       for _ in {1..150}; do
-        if [[ -n "$(ip route show default)$(ip -6 route show default)" ]]; then
+        # A route can outlive its link through a sleep. ip marks it linkdown.
+        if { ip route show default; ip -6 route show default; } | grep --quiet --invert-match linkdown; then
           exit 0
         fi
         sleep 2
