@@ -14,7 +14,14 @@
 # Each repository gets a restic-backups-<name> service and timer, and a
 # restic-<name> command that carries the repository and the password, for
 # `restic-mega snapshots` and the like.
-{ lib, username }:
+{
+  lib,
+  pkgs,
+  username,
+}:
+let
+  waitForNetwork = import ./waitForNetwork.nix { inherit pkgs; };
+in
 {
   # The file with the repositories' password. Made by hand: see bin/doctor.
   passwordFile,
@@ -51,12 +58,15 @@
     };
   }) repos;
 
-  # Tell the user on the desktop when a backup fails (see
-  # ../timers/default.nix).
   systemd.services = lib.mapAttrs' (
     name: _:
     lib.nameValuePair "restic-backups-${name}" {
+      # Tell the user on the desktop when a backup fails (see
+      # ../timers/default.nix).
       unitConfig.OnFailure = "notify-failure@%N.service";
+      # Wait for the network before anything else NixOS runs here (see
+      # ./waitForNetwork.nix).
+      preStart = lib.mkBefore waitForNetwork;
     }
   ) repos;
 }

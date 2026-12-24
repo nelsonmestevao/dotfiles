@@ -493,6 +493,10 @@ It commits new and changed files in `~/.dbclient/query` and pushes them to
 the checkout's configured remote. If a push fails, the next run retries it
 even when no queries have changed.
 
+A timer whose hour passed while the laptop slept runs as it wakes, before
+Wi-Fi is back. So every timer first waits for the network, for up to five
+minutes, and fails if it never comes.
+
 ### What goes into a host entry
 
 Each host in `config/hosts.nix` has these fields:
