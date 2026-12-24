@@ -8,8 +8,8 @@
   "permissions": {
     "defaultMode": "auto",
     "deny": [
-      "Read(/.env)",
-      "Read(/.env.local)",
+      "Read(//**/.env)",
+      "Read(//**/.env.local)",
       "Bash(git * --hard*)",
       "Bash(git stash drop *)",
       "Bash(git clean *)",
