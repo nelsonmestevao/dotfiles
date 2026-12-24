@@ -8,7 +8,7 @@ username:
 }:
 let
   mkSystemTimer = import ../lib/mkSystemTimer.nix { inherit pkgs username; };
-  mkResticBackups = import ../lib/mkResticBackups.nix { inherit lib username; };
+  mkResticBackups = import ../lib/mkResticBackups.nix { inherit lib pkgs username; };
 
   inherit (config.users.users.${username}) home;
 in
