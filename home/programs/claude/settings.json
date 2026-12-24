@@ -30,14 +30,6 @@
     "pr-review-toolkit@anthropic-plugin-directory": true,
     "typescript-lsp@claude-plugins-official": true
   },
-  "modelSettings": {
-    "claude-fable-5-2": {
-      "effortLevel": "high"
-    },
-    "claude-opus-5-5": {
-      "effortLevel": "high"
-    }
-  },
   "voiceEnabled": true,
   "voice": {
     "enabled": true,
