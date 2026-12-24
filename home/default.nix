@@ -3,6 +3,8 @@
   username,
   pkgs,
   host,
+  isDarwin,
+  isLinux,
   ...
 }:
 {
@@ -13,8 +15,7 @@
   ];
 
   home.username = username;
-  home.homeDirectory =
-    if pkgs.stdenv.hostPlatform.isDarwin then "/Users/${username}" else "/home/${username}";
+  home.homeDirectory = if isDarwin then "/Users/${username}" else "/home/${username}";
 
   # Where tools install commands for the user: stack and cabal, Herdr.app on a
   # Mac (herdr-core and hc), pipx. Every home needs it, not just one program.
@@ -23,7 +24,7 @@
   # On another distro (a Linux host with no `platform`), help its desktop find
   # what Nix installs: apps and icons in the menu, cursors, terminfo and the
   # graphics drivers. The first switch says how to set up the drivers.
-  targets.genericLinux.enable = pkgs.stdenv.hostPlatform.isLinux && host.platform == null;
+  targets.genericLinux.enable = isLinux && host.platform == null;
 
   # Let Home Manager install and manage itself.
   programs.home-manager.enable = true;
@@ -33,7 +34,7 @@
   # homes too. A home on another Linux has nothing doing that, so it cleans
   # its own profile, by the same rule (config/cleanup.nix).
   programs.nh.clean = {
-    enable = pkgs.stdenv.hostPlatform.isLinux && host.platform == null;
+    enable = isLinux && host.platform == null;
     dates = "monthly";
     extraArgs = toString (import ../config/cleanup.nix);
   };
@@ -43,7 +44,7 @@
   # a job the Mac slept through when it wakes. This cleans the home's
   # generations. The system's belong to root and still need bin/autoclean.
   launchd.agents.nh-clean = {
-    enable = pkgs.stdenv.hostPlatform.isDarwin;
+    enable = isDarwin;
     config = {
       ProgramArguments = [
         (lib.getExe pkgs.nh)
