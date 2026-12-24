@@ -20,15 +20,12 @@
   ];
 
   # ── Symlinked Config Files ───────────────────────────────────────────
-  home.file.".agents/skills/plain-language-writing" = lib.mkIf cfg.skills (
-    mkSymlink ./skills/plain-language-writing
-  );
-  home.file.".agents/skills/scripting-conventions" = lib.mkIf cfg.skills (
-    mkSymlink ./skills/scripting-conventions
-  );
-  # Other agents read ~/.agents/skills. Claude reads only its own folder.
-  home.file.".claude/skills" = lib.mkIf cfg.skills {
-    source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.agents/skills";
+  home.file = lib.mkIf cfg.skills {
+    ".agents/skills/plain-language-writing" = mkSymlink ./skills/plain-language-writing;
+    ".agents/skills/scripting-conventions" = mkSymlink ./skills/scripting-conventions;
+    # Other agents read ~/.agents/skills. Claude reads only its own folder.
+    ".claude/skills".source =
+      config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.agents/skills";
   };
 
   # Claude Code saves settings.json atomically, writing a tmp file next to the
