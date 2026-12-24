@@ -562,8 +562,6 @@ local plugins = {
       vim.keymap.set("n", prefix .. "v", ":ToggleTerm direction=vertical name=vshell<CR>")
       vim.keymap.set("n", prefix .. "h", ":ToggleTerm direction=horizontal name=hshell<CR>")
 
-      vim.keymap.set("t", prefix .. "t", tescape .. ":ToggleTerm<CR>")
-
       vim.keymap.set("t", "<C-h>", tescape .. "<C-w>h")
       vim.keymap.set("t", "<C-j>", tescape .. "<C-w>j")
       vim.keymap.set("t", "<C-k>", tescape .. "<C-w>k")
