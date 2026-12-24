@@ -60,6 +60,11 @@
   # ── Communication ────────────────────────────────────────────────────
   dotfiles.modules.keybase.enable = true;
 
+  # ── Bitwarden ────────────────────────────────────────────────────────
+  # polkit only reads rules from the system, not from the home. Without this
+  # the desktop app can't offer fingerprint unlock.
+  environment.systemPackages = [ pkgs.bitwarden-desktop ];
+
   # ── Packages & Virtualisation ────────────────────────────────────────
   dotfiles.modules.docker.enable = true;
   services.flatpak.enable = true;
