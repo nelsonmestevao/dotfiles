@@ -39,14 +39,14 @@ in
 {
   # ── Settings ──────────────────────────────────────────────────────────
   options.email = lib.mkOption {
-    type = lib.types.nullOr lib.types.str;
+    type = lib.types.nullOr nonBlankStr;
     default = null;
     example = "alice@example.com";
     description = "Default Git email. Leave it unset to omit user.email from the global config.";
   };
 
   options.emailByDirectory = lib.mkOption {
-    type = lib.types.attrsOf lib.types.str;
+    type = lib.types.attrsOf nonBlankStr;
     default = { };
     example."~/Code/Work/" = "alice@example.com";
     description = "Git email by repository directory. End a directory with a slash to match repositories below it.";

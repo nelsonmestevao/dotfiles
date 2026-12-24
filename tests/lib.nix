@@ -890,6 +890,16 @@ let
       expr = (gitSigning { signingKey = "\r"; }).signingKey;
       expectedError.msg = "git\\.signingKey' is not of type";
     };
+    anEmptyEmail = {
+      expr = (gitHome { dotfiles.programs.git.email = ""; }).dotfiles.programs.git.email;
+      expectedError.msg = "git\\.email' is not of type";
+    };
+    aBlankDirectoryEmail = {
+      expr =
+        (gitHome { dotfiles.programs.git.emailByDirectory."~/Code/Work/" = " "; })
+        .dotfiles.programs.git.emailByDirectory."~/Code/Work/";
+      expectedError.msg = "git\\.emailByDirectory.*is not of type";
+    };
     aBlankSigningProgram = {
       expr = (gitSigning { signingProgram = "\r\n"; }).signingProgram;
       expectedError.msg = "git\\.signingProgram' is not of type";
