@@ -39,6 +39,11 @@ in
     inherit (repo) repository;
     inherit passwordFile paths;
     user = username;
+    # A restic that dies mid-run leaves its lock behind, and one exclusive
+    # lock stops every backup after it. NixOS only unlocks after the backup,
+    # which is too late. `unlock` removes stale locks only: the ones whose
+    # process is gone, or that nothing has refreshed for half an hour.
+    backupPrepareCommand = "${lib.getExe pkgs.restic} unlock";
     extraBackupArgs = [
       "--compression=max"
       "--exclude-file=${exclude}"
