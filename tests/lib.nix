@@ -191,6 +191,7 @@ let
   hookPrograms = [
     "zoxide"
     "mise"
+    "direnv"
   ];
   realProgram =
     name:
@@ -211,6 +212,9 @@ let
     };
   zshHome = zshWith (zshTools ++ hookPrograms);
   noZshHome = homeOn "box" [ ];
+  zshrc = zshHome.home.file."./.zshrc".text;
+  # Where a step starts in ~/.zshrc.
+  at = step: lib.stringLength (lib.head (lib.splitString step zshrc));
 
   gitHome =
     profile:
@@ -228,7 +232,7 @@ let
       home = gitHome { dotfiles.programs.git = settings; };
     in
     {
-      inherit (home.dotfiles.programs.git) signingKey signingProgram diffTools;
+      inherit (home.dotfiles.programs.git) signingKey signingProgram;
     };
 
   # A system module that sets one value, turned on or off.
@@ -267,17 +271,44 @@ let
         (gitSigning { signingKey = null; }).signingKey == null && (gitSigning { }).signingProgram == null;
       expected = true;
     };
-    signingOptionsKeepSpaces = {
-      expr = gitSigning {
-        signingKey = "~/.ssh/signing key.pub";
-        signingProgram = "/Applications/Signing App/sign";
+    # The values reach the Git config whole, spaces and all.
+    signingOptionsKeepSpaces =
+      let
+        git =
+          (gitHome {
+            dotfiles.programs.git = {
+              signingKey = "~/.ssh/signing key.pub";
+              signingProgram = "/Applications/Signing App/sign";
+            };
+          }).programs.git.iniContent;
+      in
+      {
+        expr = {
+          inherit (git.user) signingKey;
+          signingProgram = git.gpg.ssh.program;
+        };
+        expected = {
+          signingKey = "~/.ssh/signing key.pub";
+          signingProgram = "/Applications/Signing App/sign";
+        };
       };
-      expected = {
-        diffTools = false;
-        signingKey = "~/.ssh/signing key.pub";
-        signingProgram = "/Applications/Signing App/sign";
+    # A profile changes one Git setting and keeps the rest of its section.
+    aGitSettingOverridesOnlyItself =
+      let
+        inherit ((gitHome { programs.git.settings.alias.st = "status --short"; }).programs.git.iniContent)
+          alias
+          ;
+      in
+      {
+        expr = {
+          inherit (alias) st;
+          keepsTheRest = lib.length (lib.attrNames alias) > 1;
+        };
+        expected = {
+          st = "status --short";
+          keepsTheRest = true;
+        };
       };
-    };
     aCheckoutBesideTheStore = {
       expr = checkoutDirectory "${builtins.storeDir}house/dots";
       expected = "${builtins.storeDir}house/dots";
@@ -576,8 +607,6 @@ let
     # syntax highlighting last.
     zshLoadsInOrder =
       let
-        zshrc = zshHome.home.file."./.zshrc".text;
-        at = step: lib.stringLength (lib.head (lib.splitString step zshrc));
         steps = [
           "p10k-instant-prompt"
           "source /home/alice/.dotfiles/home/programs/zsh/zshrc"
@@ -594,21 +623,21 @@ let
         expected = steps;
       };
     # So mise wraps the command-not-found handler in handlers.zsh.
-    miseHookLoadsAfterZshrc =
-      let
-        zshrc = zshHome.home.file."./.zshrc".text;
-        at = step: lib.stringLength (lib.head (lib.splitString step zshrc));
-      in
-      {
-        expr = {
-          loads = lib.hasInfix "mise activate zsh" zshrc;
-          afterZshrc = at "source /home/alice/.dotfiles/home/programs/zsh/zshrc" < at "mise activate zsh";
-        };
-        expected = {
-          loads = true;
-          afterZshrc = true;
-        };
+    miseHookLoadsAfterZshrc = {
+      expr = {
+        loads = lib.hasInfix "mise activate zsh" zshrc;
+        afterZshrc = at "source /home/alice/.dotfiles/home/programs/zsh/zshrc" < at "mise activate zsh";
       };
+      expected = {
+        loads = true;
+        afterZshrc = true;
+      };
+    };
+    # direnv's hook comes from its Home Manager module, not from oh-my-zsh.
+    direnvHookLoads = {
+      expr = lib.hasInfix "direnv hook zsh" zshrc;
+      expected = true;
+    };
     aProgramAppliesOnlyWhereItIsOn = {
       expr = {
         enabled = boxHome.home.sessionVariables.DEMO or null;
