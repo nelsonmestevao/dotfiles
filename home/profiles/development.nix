@@ -40,7 +40,6 @@
     dotfiles.programs.grex.enable = lib.mkDefault true;
     dotfiles.programs.httpie.enable = lib.mkDefault true;
     dotfiles.programs.hyperfine.enable = lib.mkDefault true;
-    dotfiles.programs.jj.enable = lib.mkDefault true;
     dotfiles.programs.jq.enable = lib.mkDefault true;
     dotfiles.programs.mise.enable = lib.mkDefault true;
     dotfiles.programs.nix-index.enable = lib.mkDefault true;
