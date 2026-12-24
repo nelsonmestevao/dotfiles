@@ -554,8 +554,9 @@ in a directory rule or another Git config.
 
 Changes to Git settings in Nix take effect at the next Home Manager
 activation. The ignore rules, attributes, allowed signers, and commit
-template are live links to the checkout. The old INI files stay in the
-checkout for older generations that still include them.
+template are live links to the checkout. A home built before Git moved to
+Nix reads INI files that are no longer in the checkout, so it has no Git
+config until you rebuild it. Rebuild right after you pull.
 
 The SSH key that signs your commits is a setting of the git program. Set it in
 your user file with `valueFor`, as the public key or the path of its file. A
@@ -615,8 +616,7 @@ A role can be any word, so a misspelled role still passes.
 
 Packages from other flakes (Zen Browser, Claude Code, …) and `pkgs.unstable`
 come in through the overlays in `config/overlays.nix`. Every NixOS, nix-darwin
-and Home Manager configuration gets them. Some are short-term GNOME patches. To
-use a new flake:
+and Home Manager configuration gets them. To use a new flake:
 
 1. Add it to `inputs` in `flake.nix`.
 2. Add its overlay to `config/overlays.nix`. It's in scope as
