@@ -281,6 +281,7 @@ def setup_user(username, args):
     name = resolve("--name", args['--name'],
         lambda: $(gum input --header "Full name:" --placeholder "Nelson Estevão").strip(),
         default=username)
+    name = name.strip()
     if not name:
         name = username
 
