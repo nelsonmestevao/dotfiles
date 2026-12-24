@@ -25,7 +25,8 @@ A new worktree can get two things the repo's git config asks for:
   git config herd.setup "mise install"
                                  Run it in the first tab of the new space, which
                                  stays open after. With more than one value, they
-                                 run one after another.
+                                 run one after another, and stop at the first
+                                 that fails.
 
 Use --add to give a setting a second value, and --global to set it for every
 repo. --setup runs its command instead of herd.setup, new worktree or not. When
@@ -43,7 +44,7 @@ this computer.
 Usage:
   {program} [<branch>] [options]
   {program} --pr=<pr> [options]
-  {program} --done [<branch>] [--force]
+  {program} --done [<branch>] [--force] [--remote=<remote>]
   {program} --prune [--dry-run]
   {program} (-h | --help)
   {program} --version
@@ -132,16 +133,28 @@ def prepare_worktree(path, main_path):
         if not found:
             log_info(f"herd.copy: nothing in {main_path} matches {pattern}")
         for name in found:
-            source, target = os.path.join(main_path, name), os.path.join(path, name)
-            # A tracked file is there already, and wins.
-            if os.path.lexists(target):
-                continue
-            os.makedirs(os.path.dirname(target), exist_ok=True)
-            if os.path.isdir(source) and not os.path.islink(source):
-                shutil.copytree(source, target, symlinks=True)
-            else:
-                shutil.copy2(source, target, follow_symlinks=False)
-            success(f"Copied {name}")
+            if copy_missing(os.path.join(main_path, name), os.path.join(path, name)):
+                success(f"Copied {name}")
+
+def copy_missing(source, target):
+    """Copy source to target, but only what is not there yet. True when it copied something.
+
+    A tracked file is there already, and wins. A folder with a tracked file
+    in it still gets its other files.
+    """
+    is_folder = os.path.isdir(source) and not os.path.islink(source)
+    if is_folder and os.path.isdir(target) and not os.path.islink(target):
+        # A list, so every entry is copied: any() alone stops at the first.
+        return any([copy_missing(os.path.join(source, entry), os.path.join(target, entry))
+                    for entry in sorted(os.listdir(source))])
+    if os.path.lexists(target):
+        return False
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    if is_folder:
+        shutil.copytree(source, target, symlinks=True)
+    else:
+        shutil.copy2(source, target, follow_symlinks=False)
+    return True
 
 
 # --- Pull requests -----------------------------------------------------------
@@ -153,8 +166,12 @@ def pull_request(pr):
     info = json.loads(command_output("gh", "pr", "view", pr, "--json",
                                      "headRefName,headRepositoryOwner,isCrossRepository"))
     if info["isCrossRepository"]:
+        # GitHub names no owner once the fork is deleted.
+        owner = (info.get("headRepositoryOwner") or {}).get("login")
+        if not owner:
+            error(f"The fork of pull request {pr} is gone")
         # The fork's branch is often main. Its owner keeps it apart from ours.
-        return f"{info['headRepositoryOwner']['login']}/{info['headRefName']}", True
+        return f"{owner}/{info['headRefName']}", True
     return info["headRefName"], False
 
 def add_fork_worktree(pr, branch, path, remote, fetched):
@@ -200,8 +217,13 @@ def inside(folder, path):
     return folder == path or folder.startswith(path + os.sep)
 
 def space_on(spaces, path):
-    """The first space whose folder is path or inside it."""
-    return next((space for space in spaces if inside(space.get("folder"), path)), None)
+    """The first space on this computer whose folder is path or inside it.
+
+    Another machine can have a space on a folder of the same name. That
+    folder is there, not here.
+    """
+    return next((space for space in spaces
+                 if not space.get("machine") and inside(space.get("folder"), path)), None)
 
 def herdr_do(*args):
     p = !(herdr-app do @(args))
@@ -231,8 +253,6 @@ def open_space(name, path, spaces, setup):
     program = ["--argv", json.dumps(["sh", "-c", setup_line(setup)])] if setup else []
     herdr_do("space.new", "--name", name, "--folder", path, *program)
     success(f"Opened space {name}")
-    if setup:
-        success(f"Started setup: {setup}")
 
 def close_space(space):
     # Herdr asks before it closes a space, unless told it was confirmed.
@@ -282,8 +302,6 @@ def open_space_hc(path, setup):
     if p.returncode != 0:
         error(f"Could not start a shell for the space: {(p.errors or '').strip()}")
     success(f"Opened space {os.path.basename(path)}; find it in the Herdr sidebar")
-    if setup:
-        success(f"Started setup: {setup}")
 
 def then_shell(cmd):
     """The line that has hc run cmd, then leave a shell in its terminal."""
@@ -294,7 +312,6 @@ def run_in_new_tab(cmd, path, space_id):
     p = !(hc run --bg --no-parent --cwd @(path) --label @(f"herdr.space={space_id}") @(then_shell(cmd)))
     if p.returncode != 0:
         error(f"Could not start setup: {(p.errors or '').strip()}")
-    success(f"Started setup: {cmd}")
 
 
 # --- Commands ----------------------------------------------------------------
@@ -339,7 +356,9 @@ def done(branch, remote, force):
     if not force:
         fetch(remote)
         base = base_ref(remote)
-        if not is_merged(branch, base) and not confirm(f"{branch} is not merged into {base}. Delete it anyway?"):
+        # Full names: a tag called like the branch must not stand in for it.
+        base_full = f"refs/remotes/{base}" if has_ref(f"refs/remotes/{base}") else f"refs/heads/{base}"
+        if not is_merged(f"refs/heads/{branch}", base_full) and not confirm(f"{branch} is not merged into {base}. Delete it anyway?"):
             sys.exit(1)
 
     # Find the space while its folder is still there to compare with.
@@ -411,15 +430,27 @@ def main(args):
         if from_fork:
             add_fork_worktree(pr, branch, path, remote, fetched)
         else:
+            if pr:
+                # add_worktree starts a new branch when it finds none. A pull
+                # request's branch must be there.
+                if not fetched:
+                    fetch(remote)
+                    fetched = True
+                if not has_ref(f"refs/heads/{branch}") and not has_ref(f"refs/remotes/{remote}/{branch}"):
+                    error(f"{branch}, the branch of pull request {pr}, is not in {remote}. Was it deleted?")
             add_worktree(branch, path, remote, fetched)
         prepare_worktree(path, main_path)
 
     # herd.setup is for a new worktree. --setup is asked for, so it always runs.
-    setup = args["--setup"] or (" && ".join(git_config("herd.setup")) if created else None)
+    steps = [args["--setup"]] if args["--setup"] else (git_config("herd.setup") if created else [])
+    # One step a line, so a comment or a "&" in one ends there.
+    setup = "\n".join(["set -e", *steps]) if len(steps) > 1 else "".join(steps)
     if app:
         open_space(name, path, spaces, setup)
     else:
         open_space_hc(path, setup)
+    if setup:
+        success(f"Started setup: {' && '.join(steps)}")
 
 
 if __name__ == "__main__":

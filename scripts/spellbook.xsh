@@ -130,11 +130,6 @@ def command_output(*argv):
         error(f"{' '.join(argv)} failed")
     return result.out.strip()
 
-def command(*argv):
-    """Run argv, with its output on the screen. When it fails, stop."""
-    if not ![@(argv)]:
-        error(f"{' '.join(argv)} failed")
-
 
 # --- git ---------------------------------------------------------------------
 
@@ -195,10 +190,7 @@ def worktrees():
     branch is None when the worktree has no branch checked out: a bare repo,
     or a detached HEAD. A worktree whose folder is gone is left out.
     """
-    listing = !(git worktree list --porcelain)
-    if listing.returncode != 0:
-        print(listing.errors.strip(), file=sys.stderr)
-        error("Could not list the worktrees")
+    listing = command_output("git", "worktree", "list", "--porcelain")
 
     # git prints a block of lines for each worktree, with an empty line
     # between the blocks. A line is a name, and most have a value after it:
@@ -206,7 +198,7 @@ def worktrees():
     #   worktree /path/to/the folder
     #   branch refs/heads/its-branch
     found = []
-    for block in listing.out.strip().split("\n\n"):
+    for block in listing.split("\n\n"):
         fields = dict(line.partition(" ")[::2] for line in block.splitlines())
         if "worktree" not in fields or "prunable" in fields:
             continue
@@ -216,5 +208,6 @@ def worktrees():
 
 def git_config(key):
     """Every value of a git setting, such as herd.setup, in the order git reads them. [] when unset."""
-    ok, values = try_output("git", "config", "--get-all", key)
-    return values.splitlines() if ok and values else []
+    # --null ends each value with a NUL, so one with a line break stays whole.
+    ok, values = try_output("git", "config", "--null", "--get-all", key)
+    return [value for value in values.split("\0") if value.strip()] if ok else []

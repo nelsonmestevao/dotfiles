@@ -255,8 +255,11 @@ class PackagedScriptTest(unittest.TestCase):
     def run_it(self, command, *args, cwd=None):
         """Runs a command of the packages. Gives back its output and errors together."""
         package = 'herd' if command == 'herd' else 'mode'
+        # No input and a session of its own, so a prompt finds no terminal to
+        # wait in, even when a person runs the tests from one.
         result = subprocess.run([f'{self.packages[package]}/bin/{command}', *args], cwd=cwd or self.tmp,
-                                env=self.env, capture_output=True, text=True)
+                                env=self.env, capture_output=True, text=True,
+                                stdin=subprocess.DEVNULL, start_new_session=True)
         return result.stdout + result.stderr
 
     def write(self, path, text):
@@ -427,9 +430,11 @@ class PackagedScriptTest(unittest.TestCase):
         return commands.read_text() if commands.exists() else ''
 
     def spaces(self, *spaces):
-        """Tells the herdr-app stand-in which spaces are open: (id, name, folder) each."""
+        """Tells the herdr-app stand-in which spaces are open: (id, name, folder) each,
+        and the machine for one that is not on this computer."""
         (self.state / 'herdr-spaces.json').write_text(json.dumps({'spaces': [
-            {'id': id, 'name': name, 'folder': str(folder), 'machine': None} for id, name, folder in spaces]}))
+            {'id': id, 'name': name, 'folder': str(folder), 'machine': machine[0] if machine else None}
+            for id, name, folder, *machine in spaces]}))
 
     def test_herd_adds_a_worktree_for_a_remote_branch_and_opens_a_space(self):
         project = self.herd_repo()
@@ -472,7 +477,19 @@ class PackagedScriptTest(unittest.TestCase):
         (project / '.env').write_text('SECRET=1\n')
         self.git('config', 'herd.copy', '.env', cwd=project)
         self.git('config', '--add', 'herd.copy', 'nothing-*', cwd=project)
-        self.git('config', 'herd.setup', 'make deps', cwd=project)
+        # A folder with a tracked file in it still gets its other files.
+        (project / 'conf').mkdir()
+        (project / 'conf/local.env').write_text('LOCAL=1\n')
+        self.git('switch', '--quiet', 'feature', cwd=self.seed)
+        (self.seed / 'conf').mkdir()
+        (self.seed / 'conf/tracked').write_text('tracked\n')
+        self.git('add', 'conf', cwd=self.seed)
+        self.git('commit', '--quiet', '-m', 'conf', cwd=self.seed)
+        self.git('push', '--quiet', 'origin', 'feature', cwd=self.seed)
+        self.git('switch', '--quiet', 'main', cwd=self.seed)
+        self.git('config', '--add', 'herd.copy', 'conf', cwd=project)
+        # A comment in one step must not swallow the next.
+        self.git('config', 'herd.setup', 'make deps # tools', cwd=project)
         self.git('config', '--add', 'herd.setup', 'make db', cwd=project)
         hc_commands = self.state / 'hc-commands'
 
@@ -480,9 +497,12 @@ class PackagedScriptTest(unittest.TestCase):
         self.assertIn('Copied .env', out)
         self.assertIn('nothing in', out)
         self.assertEqual((self.worktree('feature') / '.env').read_text(), 'SECRET=1\n')
+        self.assertIn('Copied conf', out)
+        self.assertEqual((self.worktree('feature') / 'conf/local.env').read_text(), 'LOCAL=1\n')
+        self.assertEqual((self.worktree('feature') / 'conf/tracked').read_text(), 'tracked\n')
         # It runs in the new space's first tab. hc would add a second one.
-        self.assertIn('Started setup: make deps && make db', out)
-        self.assertIn("sh -c 'make deps && make db'\"]", self.herdr_commands())
+        self.assertIn('Started setup: make deps # tools && make db', out)
+        self.assertIn("sh -c 'set -e\\nmake deps # tools\\nmake db'\"]", self.herdr_commands())
         self.assertFalse(hc_commands.exists())
 
         # A worktree that is there already is left as it is.
@@ -532,8 +552,11 @@ class PackagedScriptTest(unittest.TestCase):
             (self.state / 'hc-commands').unlink(missing_ok=True)
             self.run_it('herd', 'feature', '--setup', setup, cwd=project)
             line = re.search(r'herdr\.space=\w+ (.*)', (self.state / 'hc-commands').read_text())[1]
+            # A shell starts a background job with Ctrl-C ignored, and sh
+            # can't trap what it was told to ignore. Put it back.
             return subprocess.Popen(['sh', '-c', line], env={**self.env, 'SHELL': str(shell)}, text=True,
-                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True,
+                                    preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
 
         for setup in ('true', 'exit 1', 'true &', 'true # a note', "echo 'it is quoted'"):
             with self.subTest(setup):
@@ -561,7 +584,8 @@ class PackagedScriptTest(unittest.TestCase):
         project = self.herd_repo()
         self.run_it('herd', 'fix/typo', cwd=project)
         path = self.worktree('fix-typo')
-        self.spaces(('sp9', 'fix-typo', path))
+        # Another machine has a space on a folder of the same name. It stays.
+        self.spaces(('sp8', 'fix-typo', path, 'vps'), ('sp9', 'fix-typo', path))
 
         # From inside the worktree, with no branch named: the one it is on.
         out = self.run_it('herd', '--done', cwd=path)
@@ -569,6 +593,16 @@ class PackagedScriptTest(unittest.TestCase):
         self.assertFalse(path.exists())
         self.assertEqual(self.git('branch', '--list', 'fix/typo', cwd=project), '')
         self.assertIn('space.close {"id": "sp9", "confirmed": true}', self.herdr_commands())
+        self.assertNotIn('sp8', self.herdr_commands())
+
+    def test_herd_done_checks_the_branch_not_a_tag_of_its_name(self):
+        project = self.herd_repo()
+        self.run_it('herd', 'feature', cwd=project)
+        # The tag is merged. The branch is not.
+        self.git('tag', 'feature', 'origin/main', cwd=project)
+        out = self.run_it('herd', '--done', 'feature', '--remote', 'origin', cwd=project)
+        self.assertNotIn('Deleting branch', out)
+        self.assertTrue(self.worktree('feature').exists())
 
     def test_herd_done_sees_a_squash_merge(self):
         project = self.herd_repo()
@@ -587,7 +621,9 @@ class PackagedScriptTest(unittest.TestCase):
         path = self.worktree('feature')
 
         # Not merged: it asks, and with no terminal to answer in, keeps it.
-        self.run_it('herd', '--done', 'feature', cwd=project)
+        out = self.run_it('herd', '--done', 'feature', cwd=project)
+        self.assertIn('Fetched origin', out)
+        self.assertNotIn('Deleting branch', out)
         self.assertTrue(path.exists())
 
         (path / 'notes.txt').write_text('draft\n')
@@ -608,6 +644,13 @@ class PackagedScriptTest(unittest.TestCase):
             {'headRefName': 'feature', 'isCrossRepository': False, 'headRepositoryOwner': {'login': 'me'}}))
         self.assertIn('Opened space feature', self.run_it('herd', '--pr', '7', cwd=project))
         self.assertEqual(self.git('rev-parse', '--abbrev-ref', 'feature@{upstream}', cwd=project), 'origin/feature')
+
+    def test_herd_pr_stops_when_the_branch_is_gone(self):
+        project = self.herd_repo()
+        (self.state / 'gh-pr.json').write_text(json.dumps(
+            {'headRefName': 'deleted', 'isCrossRepository': False, 'headRepositoryOwner': {'login': 'me'}}))
+        self.assertIn('Was it deleted?', self.run_it('herd', '--pr', '7', cwd=project))
+        self.assertFalse(self.worktree('deleted').exists())
 
     def test_herd_pr_from_a_fork_gets_its_owners_name(self):
         project = self.herd_repo()
