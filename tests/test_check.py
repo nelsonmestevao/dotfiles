@@ -179,7 +179,8 @@ class CheckTests(unittest.TestCase):
 
     def test_same_replaces_an_incomplete_cache_entry(self):
         self.derivations(ONE, ONE)
-        for contents in ({}, {'stdout': '{}', 'stderr': None}, {'stdout': '[]', 'stderr': ''},
+        for contents in ({}, {'stdout': '{}', 'stderr': None}, {'stdout': '{}', 'stderr': ''},
+                         {'stdout': '{"linux": {}}', 'stderr': ''}, {'stdout': '[]', 'stderr': ''},
                          {'stdout': '{"linux": {"box": null}}', 'stderr': ''}):
             with self.subTest(contents=contents):
                 path = self.write(f'.git/check-same/{self.head}.json', json.dumps(contents))

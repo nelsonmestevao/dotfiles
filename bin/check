@@ -110,7 +110,11 @@ def remembered(commit):
         result = SimpleNamespace(returncode=0, stdout=data['stdout'], stderr=data['stderr'])
         if not isinstance(result.stderr, str):
             return None
-        if not all(isinstance(drv, str) and drv.endswith('.drv') for drv in by_check(result).values()):
+        derivations = by_check(result)
+        # An entry with no derivations is broken: every config would look new.
+        if not derivations:
+            return None
+        if not all(isinstance(drv, str) and drv.endswith('.drv') for drv in derivations.values()):
             return None
         return result
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
