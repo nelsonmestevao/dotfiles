@@ -136,32 +136,19 @@ local plugins = {
     -- telescope-ui-select's config sets telescope up too, so they load
     -- together.
     dependencies = { "nvim-lua/plenary.nvim", "nvim-telescope/telescope-ui-select.nvim" },
-    -- Load on `:Telescope` or the first press. lazy.nvim then replays the key.
+    -- Load on `:Telescope` or the first press of one of these keys.
     cmd = "Telescope",
     keys = {
-      "<leader>ff",
-      "<leader>fp",
-      "<leader>fg",
-      "<leader>fb",
-      "<leader>fm",
-      "<leader>fr",
-      "<leader>fs",
-      "<leader>fc",
-      "<leader>fh",
+      { "<leader>ff", "<CMD>Telescope find_files<CR>" },
+      { "<leader>fp", "<CMD>Telescope git_files<CR>" },
+      { "<leader>fg", "<CMD>Telescope live_grep<CR>" },
+      { "<leader>fb", "<CMD>Telescope buffers<CR>" },
+      { "<leader>fm", "<CMD>Telescope marks<CR>" },
+      { "<leader>fr", "<CMD>Telescope lsp_references<CR>" },
+      { "<leader>fs", "<CMD>Telescope spell_suggest<CR>" },
+      { "<leader>fc", "<CMD>Telescope colorscheme<CR>" },
+      { "<leader>fh", "<CMD>Telescope help_tags<CR>" },
     },
-    config = function()
-      local builtin = require("telescope.builtin")
-
-      vim.keymap.set("n", "<leader>ff", builtin.find_files, {})
-      vim.keymap.set("n", "<leader>fp", builtin.git_files, {})
-      vim.keymap.set("n", "<leader>fg", builtin.live_grep, {})
-      vim.keymap.set("n", "<leader>fb", builtin.buffers, {})
-      vim.keymap.set("n", "<leader>fm", builtin.marks, {})
-      vim.keymap.set("n", "<leader>fr", builtin.lsp_references, {})
-      vim.keymap.set("n", "<leader>fs", builtin.spell_suggest, {})
-      vim.keymap.set("n", "<leader>fc", builtin.colorscheme, {})
-      vim.keymap.set("n", "<leader>fh", builtin.help_tags, {})
-    end,
   },
   {
     "nvim-telescope/telescope-ui-select.nvim",
@@ -468,8 +455,10 @@ local plugins = {
   {
     "nvim-neo-tree/neo-tree.nvim",
     branch = "v3.x",
-    -- Load right after the first screen, not during startup.
+    -- Load right after the first screen, not during startup. `nvim +Neotree`
+    -- runs before that, so the command loads it too.
     event = "VeryLazy",
+    cmd = "Neotree",
     init = function()
       -- neo-tree shows a directory in place of netrw. One given at startup
       -- opens before the first screen, so load at once for it.
@@ -533,15 +522,16 @@ local plugins = {
       "ToggleTermToggleAll",
     },
     keys = {
-      { "<leader>st", mode = { "n", "t" } },
-      "<leader>sa",
-      "<leader>sv",
-      "<leader>sh",
-      { "<C-h>", mode = "t" },
-      { "<C-j>", mode = "t" },
-      { "<C-k>", mode = "t" },
-      { "<C-l>", mode = "t" },
-      { "<C-c><C-c>", mode = { "n", "v" } },
+      { "<leader>st", ":ToggleTerm<CR>" },
+      { "<leader>sa", ":ToggleTermToggleAll<CR>" },
+      { "<leader>sv", ":ToggleTerm direction=vertical name=vshell<CR>" },
+      { "<leader>sh", ":ToggleTerm direction=horizontal name=hshell<CR>" },
+      { "<C-h>", "<C-\\><C-n><C-w>h", mode = "t" },
+      { "<C-j>", "<C-\\><C-n><C-w>j", mode = "t" },
+      { "<C-k>", "<C-\\><C-n><C-w>k", mode = "t" },
+      { "<C-l>", "<C-\\><C-n><C-w>l", mode = "t" },
+      { "<C-c><C-c>", ":ToggleTermSendCurrentLine<CR>" },
+      { "<C-c><C-c>", ":ToggleTermSendVisualLines<CR>", mode = "v" },
     },
     config = function()
       require("toggleterm").setup({
@@ -554,39 +544,69 @@ local plugins = {
         end,
         shell = vim.o.shell,
       })
-      local prefix = "<leader>s"
-      local tescape = "<C-\\><C-n>"
-
-      vim.keymap.set("n", prefix .. "t", ":ToggleTerm<CR>")
-      vim.keymap.set("n", prefix .. "a", ":ToggleTermToggleAll<CR>")
-      vim.keymap.set("n", prefix .. "v", ":ToggleTerm direction=vertical name=vshell<CR>")
-      vim.keymap.set("n", prefix .. "h", ":ToggleTerm direction=horizontal name=hshell<CR>")
-
-      vim.keymap.set("t", "<C-h>", tescape .. "<C-w>h")
-      vim.keymap.set("t", "<C-j>", tescape .. "<C-w>j")
-      vim.keymap.set("t", "<C-k>", tescape .. "<C-w>k")
-      vim.keymap.set("t", "<C-l>", tescape .. "<C-w>l")
-
-      vim.keymap.set("n", "<C-c><C-c>", ":ToggleTermSendCurrentLine<CR>")
-      vim.keymap.set("v", "<C-c><C-c>", ":ToggleTermSendVisualLines<CR>")
     end,
   },
   -- Tests
   {
     "nvim-neotest/neotest",
-    -- Load on `:Neotest` or the first press, not with every file. lazy.nvim
-    -- then replays the key.
+    -- Load on `:Neotest` or the first press of one of these keys, not with
+    -- every file.
     cmd = "Neotest",
     keys = {
-      "<leader>tt",
-      "<leader>tT",
-      "<leader>tS",
-      "<leader>tr",
-      "<leader>ts",
-      "<leader>ta",
-      "<leader>to",
-      "<leader>tp",
-      "<leader>tw",
+      {
+        "<leader>tt",
+        function()
+          require("neotest").run.run({ vim.fn.expand("%") })
+        end,
+      },
+      {
+        "<leader>tT",
+        function()
+          require("neotest").run.run(vim.uv.cwd())
+        end,
+      },
+      {
+        "<leader>tS",
+        function()
+          require("neotest").run.stop()
+        end,
+      },
+      {
+        "<leader>tr",
+        function()
+          require("neotest").run.run()
+        end,
+      },
+      {
+        "<leader>ts",
+        function()
+          require("neotest").summary.toggle()
+        end,
+      },
+      {
+        "<leader>ta",
+        function()
+          require("neotest").run.attach()
+        end,
+      },
+      {
+        "<leader>to",
+        function()
+          require("neotest").output.open({ enter = true, auto_close = true })
+        end,
+      },
+      {
+        "<leader>tp",
+        function()
+          require("neotest").output_panel.toggle()
+        end,
+      },
+      {
+        "<leader>tw",
+        function()
+          require("neotest").watch.toggle(vim.fn.expand("%"))
+        end,
+      },
     },
     dependencies = {
       "nvim-neotest/nvim-nio",
@@ -595,50 +615,21 @@ local plugins = {
       "jfpedroza/neotest-elixir",
     },
     config = function()
-      local neotest = require("neotest")
-      neotest.setup({
+      require("neotest").setup({
         adapters = {
           require("neotest-elixir"),
         },
       })
-
-      local prefix = "<leader>t"
-
-      vim.keymap.set("n", prefix .. "t", function()
-        neotest.run.run({ vim.fn.expand("%") })
-      end)
-      vim.keymap.set("n", prefix .. "T", function()
-        neotest.run.run(vim.uv.cwd())
-      end)
-      vim.keymap.set("n", prefix .. "S", function()
-        neotest.run.stop()
-      end)
-      vim.keymap.set("n", prefix .. "r", function()
-        neotest.run.run()
-      end)
-      vim.keymap.set("n", prefix .. "s", function()
-        neotest.summary.toggle()
-      end)
-      vim.keymap.set("n", prefix .. "a", function()
-        neotest.run.attach()
-      end)
-      vim.keymap.set("n", prefix .. "o", function()
-        neotest.output.open({ enter = true, auto_close = true })
-      end)
-      vim.keymap.set("n", prefix .. "p", function()
-        neotest.output_panel.toggle()
-      end)
-      vim.keymap.set("n", prefix .. "w", function()
-        neotest.watch.toggle(vim.fn.expand("%"))
-      end)
     end,
   },
   -- Git
   {
     "lewis6991/gitsigns.nvim",
     -- Load right after the first screen. setup() then attaches to the files
-    -- that are already open.
+    -- that are already open. `nvim +Gitsigns` runs before that, so the command
+    -- loads it too.
     event = "VeryLazy",
+    cmd = "Gitsigns",
     config = function()
       require("gitsigns").setup({
         -- Blame the cursor's line at its end, in git-blame.nvim's old format.
@@ -701,18 +692,22 @@ local plugins = {
   {
     "Wansmer/treesj",
     dependencies = { "nvim-treesitter/nvim-treesitter" }, -- if you install parsers with `nvim-treesitter`
-    -- Load on the first press. lazy.nvim then replays the key.
-    keys = { "<leader>m", "<leader>M" },
-    config = function()
-      local treesj = require("treesj")
-
-      treesj.setup()
-
-      vim.keymap.set("n", "<leader>m", treesj.toggle)
-      vim.keymap.set("n", "<leader>M", function()
-        treesj.toggle({ split = { recursive = true } })
-      end)
-    end,
+    -- Load on the first press of one of these keys.
+    keys = {
+      {
+        "<leader>m",
+        function()
+          require("treesj").toggle()
+        end,
+      },
+      {
+        "<leader>M",
+        function()
+          require("treesj").toggle({ split = { recursive = true } })
+        end,
+      },
+    },
+    opts = {},
   },
   -- LSPs
   {

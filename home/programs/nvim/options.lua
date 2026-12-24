@@ -86,5 +86,5 @@ vim.opt.clipboard = "unnamedplus"
 vim.opt.autocomplete = true
 vim.opt.complete = "o,.^5,w^5,b^5"
 -- 'autocomplete' ignores `menuone` and `noinsert`; they apply to <C-Space>.
--- Enter takes the first item when none is selected (see plugins.lua).
+-- <C-y> takes the first item when none is selected (see plugins.lua).
 vim.opt.completeopt = "menuone,noinsert,popup,fuzzy"
