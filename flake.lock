@@ -393,11 +393,11 @@
         "systems": "systems_4"
       },
       "locked": {
-        "lastModified": 1798127012,
-        "narHash": "sha256-0eVXGJDWyx+pCCOQWxJ0EXFXcjaVo6yTNJaLWa00o1Y=",
+        "lastModified": 1798235520,
+        "narHash": "sha256-7gk/zEuyeQDpABfQarWJ+YNn0xcYTyHTKbQKPc23wvU=",
         "owner": "vicinaehq",
         "repo": "vicinae",
-        "rev": "2180e79e01ad017a2590c7a1063bc846ccd25e11",
+        "rev": "b0380e531dcc9caed3fe1c319c5da201276aa156",
         "type": "github"
       },
       "original": {
