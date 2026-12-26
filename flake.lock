@@ -274,11 +274,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798196060,
-        "narHash": "sha256-bgg+SieZD+FvFoZAsR4mff9LJhv5V+TXIRlfb2gEqts=",
+        "lastModified": 1798280744,
+        "narHash": "sha256-KMMZgPwtbsRUQOMhi/fBVmuDvZfCGVRXnVk/PAmq3VE=",
         "owner": "stslex",
         "repo": "orca-nix",
-        "rev": "fee84f5cd8345ec453920114ec57cb986e432d32",
+        "rev": "6ca405a97d56650e4104f7cafee9a54a484803e8",
         "type": "github"
       },
       "original": {
@@ -393,11 +393,11 @@
         "systems": "systems_4"
       },
       "locked": {
-        "lastModified": 1798235520,
-        "narHash": "sha256-7gk/zEuyeQDpABfQarWJ+YNn0xcYTyHTKbQKPc23wvU=",
+        "lastModified": 1798240141,
+        "narHash": "sha256-nTI9U0DPHthUwVdtFQdreR8saDO5zpzMKbVkN/ITPyk=",
         "owner": "vicinaehq",
         "repo": "vicinae",
-        "rev": "b0380e531dcc9caed3fe1c319c5da201276aa156",
+        "rev": "fb4934cdb1c563474922fd84aa406a8da1ac27dc",
         "type": "github"
       },
       "original": {
