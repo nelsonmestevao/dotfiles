@@ -22,6 +22,7 @@
   # ── Symlinked Config Files ───────────────────────────────────────────
   home.file = lib.mkIf cfg.skills {
     ".agents/skills/plain-language-writing" = mkSymlink ./skills/plain-language-writing;
+    ".agents/skills/project-upgrade-dependencies" = mkSymlink ./skills/project-upgrade-dependencies;
     ".agents/skills/scripting-conventions" = mkSymlink ./skills/scripting-conventions;
     # Other agents read ~/.agents/skills. Claude reads only its own folder.
     ".claude/skills".source =
