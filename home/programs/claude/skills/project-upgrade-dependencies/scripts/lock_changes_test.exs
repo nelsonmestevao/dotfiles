@@ -1,6 +1,6 @@
 #!/usr/bin/env nix-shell
 #! nix-shell -I nixpkgs=channel:nixos-26.11
-#! nix-shell -p beamPackages.elixir_1_20 curl gh git
+#! nix-shell -p beamPackages.elixir_1_20 git
 #! nix-shell -i elixir
 #
 # The tests of lock_changes.ex. They need only Nix:

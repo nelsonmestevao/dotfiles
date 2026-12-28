@@ -9,6 +9,8 @@ defmodule LockChanges do
   @warnings __MODULE__.Warnings
 
   def run(args) do
+    load_project!()
+
     {flags, rest} = Enum.split_with(args, &String.starts_with?(&1, "--"))
     all? = "--all" in flags
     base = List.first(rest) || merge_base()
@@ -18,7 +20,7 @@ defmodule LockChanges do
 
     if !gh_ready?() do
       warn(
-        "`gh` is missing or not logged in (see `gh auth status`). GitHub releases can't be " <>
+        "`gh` is not logged in (see `gh auth status`). GitHub releases can't be " <>
           "read, so packages that have release notes may show NO CHANGELOG FOUND."
       )
     end
@@ -91,6 +93,17 @@ defmodule LockChanges do
 
   defp warn(message), do: Agent.update(@warnings, &[message | &1])
 
+  # Loads mix.exs without compiling the app, which may not compile right after
+  # an upgrade.
+  defp load_project! do
+    for file <- ["mix.exs", "mix.lock"], !File.exists?(file) do
+      Mix.raise("There is no #{file} here. Run this from the root of an Elixir project.")
+    end
+
+    Mix.start()
+    Code.compile_file("mix.exs")
+  end
+
   # -- what changed ----------------------------------------------------------
 
   defp hex_changes(base) do
@@ -98,7 +111,7 @@ defmodule LockChanges do
     old = hex_packages(old_text, "mix.lock at #{base}")
     new_text = File.read!("mix.lock")
     new = hex_packages(new_text, "mix.lock")
-    direct = direct_hex()
+    direct = MapSet.new(Mix.Project.config()[:deps], &elem(&1, 0))
 
     found =
       for {app, name, from, to} <- changes(old, new) do
@@ -115,14 +128,6 @@ defmodule LockChanges do
 
     warn_if_silent("mix.lock", old_text, new_text, found)
     found
-  end
-
-  # Loads mix.exs without compiling the app, which may not compile right after
-  # an upgrade.
-  defp direct_hex do
-    Mix.start()
-    Code.compile_file("mix.exs")
-    MapSet.new(Mix.Project.config()[:deps] || [], &elem(&1, 0))
   end
 
   @doc """
@@ -156,11 +161,7 @@ defmodule LockChanges do
   defp notes_dir do
     cwd = File.cwd!()
 
-    Path.join([
-      "/tmp",
-      "project-upgrade-dependencies",
-      "#{Path.basename(cwd)}-#{:erlang.phash2(cwd)}"
-    ])
+    "/tmp/project-upgrade-dependencies/#{Path.basename(cwd)}-#{:erlang.phash2(cwd)}"
   end
 
   @doc "The folders with a `bun.lock` that git tracks."
@@ -343,10 +344,10 @@ defmodule LockChanges do
   Any other status gets a warning, because the page may be there. Without it,
   a rate limit (429) or a server error would read as NO CHANGELOG FOUND.
 
-  `status` asks for the page's status, so a test can answer in its place.
+  `get_status` asks for the page's status, so a test can answer in its place.
   """
-  def page?(url, status \\ &http_status/1) do
-    case status.(url) do
+  def page?(url, get_status \\ &http_status/1) do
+    case get_status.(url) do
       {:ok, 200} ->
         true
 
@@ -365,19 +366,19 @@ defmodule LockChanges do
 
   # The status a URL answers with, after any redirect.
   defp http_status(url) do
-    case curl(["--head", "--output", "/dev/null", "--write-out", "%{http_code}", url]) do
-      {out, 0} -> {:ok, String.to_integer(out)}
-      # curl still writes the status, 000, after its error.
-      {out, _} -> {:error, out |> String.trim_trailing("000") |> String.trim()}
-    end
+    format = "%{http_code} %{errormsg}"
+    {out, exit_code} = curl(["--head", "--output", "/dev/null", "--write-out", format, url])
+    [status, error] = String.split(out, " ", parts: 2)
+
+    if exit_code == 0, do: {:ok, String.to_integer(status)}, else: {:error, error}
   end
 
   # `--disable` must come first. It skips ~/.curlrc, which could change the output.
   defp curl(args) do
-    options = ~w(--disable --silent --show-error --location --globoff --compressed
+    options = ~w(--disable --silent --location --globoff --compressed
                  --connect-timeout 15 --max-time 30)
 
-    System.cmd("curl", options ++ args, stderr_to_stdout: true)
+    System.cmd("curl", options ++ args)
   end
 
   # A release counts only when it has notes.
@@ -394,17 +395,13 @@ defmodule LockChanges do
   end
 
   defp gh_ready? do
-    case System.find_executable("gh") do
-      nil -> false
-      gh -> match?({_, 0}, System.cmd(gh, ["auth", "status"], stderr_to_stdout: true))
-    end
+    match?({_, 0}, System.cmd("gh", ["auth", "status"], stderr_to_stdout: true))
   end
 
   # A 404 is an answer: there is no such release. Anything else is a failure
   # worth a warning, such as a rate limit.
   defp gh_api(path) do
-    with gh when is_binary(gh) <- System.find_executable("gh"),
-         {out, 0} <- System.cmd(gh, ["api", path], stderr_to_stdout: true),
+    with {out, 0} <- System.cmd("gh", ["api", path], stderr_to_stdout: true),
          {:ok, json} <- JSON.decode(out) do
       {:ok, json}
     else

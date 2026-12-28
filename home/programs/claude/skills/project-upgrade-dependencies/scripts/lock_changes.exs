@@ -4,17 +4,18 @@
 #! nix-shell -i elixir
 #
 # Lists every package whose version changed in mix.lock and in each bun.lock
-# git tracks. Run it from the project's root. For each one it finds a changelog link that works, and
-# collects the notes of every version in between.
+# git tracks. Run it from the project's root. For each one it finds a changelog
+# link that works, and collects the notes of every version in between.
 #
 #     ~/.agents/skills/project-upgrade-dependencies/scripts/lock_changes.exs [base] [--all]
 #
 # `base` defaults to the merge-base with origin/HEAD. The new versions come from
 # the lock files on disk, so updates you have not committed yet count.
 #
-# It needs only Nix: the lines at the top bring Elixir, curl, gh and git. The
-# project does not have to compile. It reads the project's mix.exs to tell which
-# packages are direct, so keep the Elixir above as new as the projects use.
+# It needs Nix, and `gh` logged in: the lines at the top bring Elixir, curl, gh
+# and git. The project does not have to compile. It reads the project's mix.exs
+# to tell which packages are direct, so keep the Elixir above as new as the
+# projects use.
 #
 # For each package it prints:
 #
@@ -25,9 +26,9 @@
 #     notes, asked through `gh api`, because GitHub answers 200 for any tag. It
 #     tries the version's page on HexDocs, then the release or CHANGELOG.md at
 #     the version's tag, then CHANGELOG.md on the default branch;
-#   * `notes:` a file in /tmp/project-upgrade-dependencies with the notes of every version
-#     after the old one, up to the new one, and the versions it holds. They come
-#     from the CHANGELOG.md in deps/ or node_modules/, else from the GitHub
+#   * `notes:` a file in /tmp/project-upgrade-dependencies with the notes of
+#     every version after the old one, up to the new one, and the versions it
+#     holds. They come from the CHANGELOG.md in deps/ or node_modules/, else from the GitHub
 #     releases, else from the CHANGELOG.md the link points to. For a package
 #     with no changelog anywhere, it prints `commits:`, a link to the commits
 #     between the tags of the two versions, and the file holds their titles.
