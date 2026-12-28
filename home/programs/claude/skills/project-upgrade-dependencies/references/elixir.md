@@ -47,10 +47,10 @@ With npm instead of bun, use `npm outdated`, `npm update` and `npm install <pack
 Run this before you commit, after each package manager's upgrade:
 
 ```sh
-mix run --no-start ~/.agents/skills/project-upgrade-dependencies/scripts/lock_changes.exs HEAD
+~/.agents/skills/project-upgrade-dependencies/scripts/lock_changes.exs HEAD
 ```
 
-It needs `req` and `jason` among the project's packages, and `gh` logged in. `HEAD` compares with the last commit, so it lists only what this upgrade moved. Without it, the script compares with the branch's start, which helps for the pull request. Add `--no-compile` after `mix run` if the app does not compile yet, and `--all` at the end to list npm packages that no `package.json` names.
+It brings its own Elixir and tools through `nix-shell`, so the project does not have to compile. It needs `gh` logged in. `HEAD` compares with the last commit, so it lists only what this upgrade moved. Without it, the script compares with the branch's start, which helps for the pull request. Add `--all` at the end to list npm packages that no `package.json` names.
 
 For each package it prints the versions, a checked `changelog:` link, and `notes:`, a file with the notes of every version in between. Read each file from top to bottom.
 
@@ -60,5 +60,3 @@ For each package it prints the versions, a checked `changelog:` link, and `notes
 - `@types/*` packages have no changelog. Put them in one line.
 
 The script reads only `mix.lock` and `bun.lock`. For a `package-lock.json` or another lock file, list what moved from `git diff`, and read each package's releases yourself (`gh release list --repo <owner>/<repo>`).
-
-If the project lacks `req`, use each package's page on hexdocs.pm and its GitHub releases.

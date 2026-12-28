@@ -1,12 +1,20 @@
+#!/usr/bin/env nix-shell
+#! nix-shell -I nixpkgs=channel:nixos-26.11
+#! nix-shell -p beamPackages.elixir_1_20 curl gh git
+#! nix-shell -i elixir
+#
 # Lists every package whose version changed in mix.lock and in each bun.lock
 # git tracks. Run it from the project's root. For each one it finds a changelog link that works, and
 # collects the notes of every version in between.
 #
-#     mix run --no-start ~/.agents/skills/project-upgrade-dependencies/scripts/lock_changes.exs [base] [--all]
+#     ~/.agents/skills/project-upgrade-dependencies/scripts/lock_changes.exs [base] [--all]
 #
 # `base` defaults to the merge-base with origin/HEAD. The new versions come from
-# the lock files on disk, so updates you have not committed yet count. Add
-# `--no-compile` after `mix run` when the app does not compile after the update.
+# the lock files on disk, so updates you have not committed yet count.
+#
+# It needs only Nix: the lines at the top bring Elixir, curl, gh and git. The
+# project does not have to compile. It reads the project's mix.exs to tell which
+# packages are direct, so keep the Elixir above as new as the projects use.
 #
 # For each package it prints:
 #
@@ -17,7 +25,7 @@
 #     notes, asked through `gh api`, because GitHub answers 200 for any tag. It
 #     tries the version's page on HexDocs, then the release or CHANGELOG.md at
 #     the version's tag, then CHANGELOG.md on the default branch;
-#   * `notes:` a file in the system's temporary folder with the notes of every version
+#   * `notes:` a file in /tmp/project-upgrade-dependencies with the notes of every version
 #     after the old one, up to the new one, and the versions it holds. They come
 #     from the CHANGELOG.md in deps/ or node_modules/, else from the GitHub
 #     releases, else from the CHANGELOG.md the link points to. For a package
@@ -36,7 +44,13 @@
 #
 # The code is in lock_changes.ex, next to this file.
 
-{:ok, _} = Application.ensure_all_started(:req)
 Code.require_file("lock_changes.ex", __DIR__)
 
-LockChanges.run(System.argv())
+try do
+  LockChanges.run(System.argv())
+rescue
+  # The message says what to do. A stack trace would hide it.
+  error in Mix.Error ->
+    IO.puts(:stderr, "** #{Exception.message(error)}")
+    System.halt(1)
+end

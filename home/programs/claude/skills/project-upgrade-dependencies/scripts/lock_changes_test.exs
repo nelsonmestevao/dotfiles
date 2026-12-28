@@ -1,11 +1,14 @@
-# The tests of lock_changes.ex. They need Req, Plug and Jason, so run them from
-# the root of an Elixir project that has all three:
+#!/usr/bin/env nix-shell
+#! nix-shell -I nixpkgs=channel:nixos-26.11
+#! nix-shell -p beamPackages.elixir_1_20 curl gh git
+#! nix-shell -i elixir
 #
-#     MIX_ENV=test mix run --no-start ~/.agents/skills/project-upgrade-dependencies/scripts/lock_changes_test.exs
+# The tests of lock_changes.ex. They need only Nix:
 #
-# They also read that project's own lock files.
+#     ~/.agents/skills/project-upgrade-dependencies/scripts/lock_changes_test.exs
+#
+# Run from the root of an Elixir project, they also read its own lock files.
 
-{:ok, _} = Application.ensure_all_started([:req, :plug])
 Code.require_file("lock_changes.ex", __DIR__)
 ExUnit.start()
 
@@ -62,7 +65,7 @@ defmodule LockChangesTest do
     test "reads every real bun.lock of this project" do
       for dir <- LockChanges.npm_dirs() do
         lock = Path.join(dir, "bun.lock")
-        json = dir |> Path.join("package.json") |> File.read!() |> Jason.decode!()
+        json = dir |> Path.join("package.json") |> File.read!() |> JSON.decode!()
         packages = lock |> File.read!() |> LockChanges.bun_packages(lock)
         named = Map.merge(json["dependencies"] || %{}, json["devDependencies"] || %{})
 
@@ -91,9 +94,14 @@ defmodule LockChangesTest do
              }
     end
 
-    test "reads the real mix.lock" do
-      assert %{req: {"req", version}} = LockChanges.hex_packages(File.read!("mix.lock"))
-      assert {:ok, _} = Version.parse(version)
+    if File.exists?("mix.lock") do
+      test "reads the real mix.lock" do
+        packages = LockChanges.hex_packages(File.read!("mix.lock"))
+
+        assert Enum.any?(packages, fn {_, {_, version}} ->
+                 match?({:ok, _}, Version.parse(version))
+               end)
+      end
     end
 
     test "raises when the file holds no package" do
@@ -370,7 +378,6 @@ defmodule LockChangesTest do
   end
 
   defp page_answers?(status) do
-    Req.Test.stub(LockChanges, &Plug.Conn.send_resp(&1, status, ""))
-    LockChanges.page?(@url, plug: {Req.Test, LockChanges})
+    LockChanges.page?(@url, fn @url -> {:ok, status} end)
   end
 end

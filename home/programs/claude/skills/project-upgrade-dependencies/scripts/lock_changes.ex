@@ -34,7 +34,7 @@ defmodule LockChanges do
 
     results =
       (hex ++ listed)
-      |> Task.async_stream(&look_up/1, max_concurrency: 6, timeout: 180_000)
+      |> Task.async_stream(&look_up/1, max_concurrency: 16, timeout: 180_000)
       |> Enum.map(fn {:ok, change} -> change end)
 
     section("Hex packages (mix.lock)", Enum.filter(results, &(&1.manager == :hex)))
@@ -98,7 +98,7 @@ defmodule LockChanges do
     old = hex_packages(old_text, "mix.lock at #{base}")
     new_text = File.read!("mix.lock")
     new = hex_packages(new_text, "mix.lock")
-    direct = MapSet.new(Mix.Project.config()[:deps], &elem(&1, 0))
+    direct = direct_hex()
 
     found =
       for {app, name, from, to} <- changes(old, new) do
@@ -115,6 +115,14 @@ defmodule LockChanges do
 
     warn_if_silent("mix.lock", old_text, new_text, found)
     found
+  end
+
+  # Loads mix.exs without compiling the app, which may not compile right after
+  # an upgrade.
+  defp direct_hex do
+    Mix.start()
+    Code.compile_file("mix.exs")
+    MapSet.new(Mix.Project.config()[:deps] || [], &elem(&1, 0))
   end
 
   @doc """
@@ -143,12 +151,13 @@ defmodule LockChanges do
   defp package_name(_entry, app), do: to_string(app)
 
   # Outside the project, so the notes can't end up in a commit. The folder's
-  # hash keeps two worktrees of the same name apart.
+  # hash keeps two worktrees of the same name apart. It is /tmp by name, because
+  # nix-shell sets TMPDIR to a new folder on every run.
   defp notes_dir do
     cwd = File.cwd!()
 
     Path.join([
-      System.tmp_dir!(),
+      "/tmp",
       "project-upgrade-dependencies",
       "#{Path.basename(cwd)}-#{:erlang.phash2(cwd)}"
     ])
@@ -254,7 +263,7 @@ defmodule LockChanges do
   end
 
   defp direct_npm(dir) do
-    json = dir |> Path.join("package.json") |> File.read!() |> Jason.decode!()
+    json = dir |> Path.join("package.json") |> File.read!() |> JSON.decode!()
 
     ~w(dependencies devDependencies)
     |> Enum.flat_map(&Map.keys(json[&1] || %{}))
@@ -334,33 +343,41 @@ defmodule LockChanges do
   Any other status gets a warning, because the page may be there. Without it,
   a rate limit (429) or a server error would read as NO CHANGELOG FOUND.
 
-  `options` are added to the request's own, so a test can give a `plug:`.
+  `status` asks for the page's status, so a test can answer in its place.
   """
-  def page?(url, options \\ []) do
-    case Req.head(url, Keyword.merge(http_options(), options)) do
-      {:ok, %{status: 200}} ->
+  def page?(url, status \\ &http_status/1) do
+    case status.(url) do
+      {:ok, 200} ->
         true
 
-      {:ok, %{status: 404}} ->
+      {:ok, 404} ->
         false
 
-      {:ok, %{status: status}} ->
+      {:ok, status} ->
         warn("#{url} answered #{status}, so the page may be there. Run this again later.")
         false
 
-      {:error, error} ->
-        warn("Could not reach #{URI.parse(url).host}: #{Exception.message(error)}")
+      {:error, message} ->
+        warn("Could not reach #{URI.parse(url).host}: #{message}")
         false
     end
   end
 
-  defp http_options do
-    [
-      retry: false,
-      redirect_log_level: false,
-      receive_timeout: 15_000,
-      connect_options: [timeout: 15_000]
-    ]
+  # The status a URL answers with, after any redirect.
+  defp http_status(url) do
+    case curl(["--head", "--output", "/dev/null", "--write-out", "%{http_code}", url]) do
+      {out, 0} -> {:ok, String.to_integer(out)}
+      # curl still writes the status, 000, after its error.
+      {out, _} -> {:error, out |> String.trim_trailing("000") |> String.trim()}
+    end
+  end
+
+  # `--disable` must come first. It skips ~/.curlrc, which could change the output.
+  defp curl(args) do
+    options = ~w(--disable --silent --show-error --location --globoff --compressed
+                 --connect-timeout 15 --max-time 30)
+
+    System.cmd("curl", options ++ args, stderr_to_stdout: true)
   end
 
   # A release counts only when it has notes.
@@ -388,7 +405,7 @@ defmodule LockChanges do
   defp gh_api(path) do
     with gh when is_binary(gh) <- System.find_executable("gh"),
          {out, 0} <- System.cmd(gh, ["api", path], stderr_to_stdout: true),
-         {:ok, json} <- Jason.decode(out) do
+         {:ok, json} <- JSON.decode(out) do
       {:ok, json}
     else
       {out, _status} when is_binary(out) ->
@@ -419,7 +436,7 @@ defmodule LockChanges do
 
   defp npm_repo(%{dir: dir, name: name}) do
     with {:ok, text} <- File.read(Path.join([dir, "node_modules", name, "package.json"])),
-         {:ok, json} <- Jason.decode(text) do
+         {:ok, json} <- JSON.decode(text) do
       case json["repository"] do
         %{"url" => url} = repo -> {github(url), subdir(repo["directory"])}
         url when is_binary(url) -> {github(url), ""}
@@ -541,7 +558,7 @@ defmodule LockChanges do
     raw =
       "https://raw.githubusercontent.com/" <> String.replace(rest, "/blob/", "/", global: false)
 
-    with {:ok, %{status: 200, body: body}} when is_binary(body) <- Req.get(raw, http_options()),
+    with {body, 0} <- curl(["--fail", raw]),
          [_ | _] = sections <- cut_changelog(body, change.from, change.to) do
       {url, sections}
     else
