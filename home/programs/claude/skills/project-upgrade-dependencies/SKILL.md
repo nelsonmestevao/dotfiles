@@ -23,7 +23,7 @@ Ask with the question tool, and say what each choice costs. While an answer is p
 
 ## Before you start: the project's own rules
 
-Read `AGENTS.md`, `CLAUDE.md` and the README. Look for upgrade notes, such as `docs/upgrading-dependencies.md`: they name the packages held back, the versions that must move together, and the commands to use. Project rules win over this skill on commands, commit style, writing style and the pull request's base branch.
+Read `AGENTS.md`, `CLAUDE.md` and the README. Look for upgrade notes, such as `docs/dependencies.md`: they name the packages held back, the versions that must move together, and the commands to use. Project rules win over this skill on commands, commit style, writing style and the pull request's base branch.
 
 **With package names or an advisory as the argument,** do steps 1, 3 and 5 for those packages only. Move a language or a tool only if the package needs it.
 
@@ -154,7 +154,10 @@ Fixes this upgrade needed:
 
 ## 5. Pull request
 
-1. Update the project's upgrade notes, if it has them: add what you held back and what it waits for, and take out what moved.
+1. Update the project's upgrade notes: add what you held back, and take out what moved. If the project has no notes and you held something back, create `docs/dependencies.md`, and link it in one line from `AGENTS.md`, or from the README if there is none, so the next upgrade finds it. If you held nothing back, don't create the file. Commit the notes on their own. Each entry says:
+   - the package or service, and the version it stays on;
+   - why it is held back, with a link to the issue or advisory if there is one;
+   - what it waits for, so the next upgrade can tell whether that has happened.
 2. Run the full checks once more on the last commit.
 3. Push the branch, and open the pull request against the repo's default branch: `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`. Write the description to a file and pass it with `--body-file`.
 
