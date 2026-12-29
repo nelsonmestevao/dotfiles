@@ -7,13 +7,15 @@
 // opens one. The trash on a hovered card opens the worktree-remove popup, and "New
 // worktree" below the cards the worktree-new one. The line follows the shown
 // space, however you got there. Drag a project in its list to move it; each
-// machine keeps its own order.
+// machine keeps its own order. A card also says what its branch's pull request
+// waits for, and offers to clean up once it is merged.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, agents, terminals, focused, run, exec, theme, shared, setAgentOrder, openOverlay, window, layout, props } from "herdr";
 import { age, cardsOf, crew, doing, foldRows, lookCommand, moved, nextTo, ordered, parseLook, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
 import { logo } from "./pictures.js";
+import { mergedFor, parsePulls, pullOf, pullsCommand } from "./pulls.js";
 import { cardMenu, openNew, openRemove } from "./menu.js";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
@@ -22,6 +24,8 @@ const LABEL = { working: "working", blocked: "needs you", done: "done", idle: "i
 // removed outside Herdr, and for folders git had no answer for.
 const TREES_EVERY = 20e3;
 const NO_REPO_EVERY = 60e3;
+const PULLS_EVERY = 60e3;
+const NO_PULLS_EVERY = 600e3; // a project gh has no answer for, like one not on GitHub
 const RETRY_EVERY = 4e3; // a machine that gave no answer
 const ROWS = 4; // agent rows on a card before it folds
 // The same avatar colors as every mod that draws them.
@@ -57,6 +61,8 @@ export default class WorktreeCards extends View {
     this.looking = new Set(); // machines being asked
     this.asked = {}; // whereOf() -> when git was last asked
     this.trees = {}; // project key -> { list, at, sig }
+    this.pulls = {}; // project key -> { found, at, sig }
+    this.inside = {}; // "commit number" -> whether that merged pull request has the commit
     this.reading = new Set(); // project keys whose worktrees are being read
     this.logos = {}; // project key -> picture path, null: none
     this.machine = null;
@@ -117,6 +123,33 @@ export default class WorktreeCards extends View {
       // No answer: keep the list it had.
       this.trees[key] = { list: r.code === 0 ? parseWorktrees(r.stdout) : (last?.list ?? null), at: Date.now(), sig };
       this.reading.delete(key);
+      cx.notify();
+    });
+  }
+
+  // Asks GitHub about the project's pull requests now and then, and sooner when
+  // a worktree has other commits.
+  readPulls(project, cx) {
+    const { key, repo, machine } = project, trees = this.trees[key]?.list;
+    if (!repo || !trees || !window()?.active || this.asking === key) return;
+    const sig = JSON.stringify(trees.map((t) => [t.branch, t.head]));
+    const last = this.pulls[key], since = Date.now() - (last?.at ?? 0);
+    if (last && since < (last.found ? (last.sig === sig ? PULLS_EVERY : RETRY_EVERY) : NO_PULLS_EVERY)) return;
+    this.asking = key;
+    cx.spawn(async (cx) => {
+      const [cmd, args] = pullsCommand;
+      const r = await exec(cmd, args, { cwd: trees[0].path, on: machine }).catch(() => ({ code: 1 }));
+      const found = (r.code === 0 ? parsePulls(r.stdout) : null) ?? last?.found ?? null;
+      for (const tree of found ? trees.filter((t) => !t.main) : []) {
+        for (const pr of mergedFor(tree, found)) {
+          const id = `${tree.head} ${pr.number}`;
+          // GitHub may have more commits than this branch got. Git knows once it has them.
+          if (pr.headRefOid === tree.head || this.inside[id]) continue;
+          this.inside[id] = (await exec("git", ["merge-base", "--is-ancestor", tree.head, pr.headRefOid], { cwd: repo, on: machine }).catch(() => ({ code: 1 }))).code === 0;
+        }
+      }
+      this.pulls[key] = { found, at: Date.now(), sig };
+      if (this.asking === key) this.asking = null;
       cx.notify();
     });
   }
@@ -330,6 +363,29 @@ export default class WorktreeCards extends View {
         .child(all ? "Show fewer" : `${rows.length - shown.length} more`)));
   }
 
+  // The card's pull request: what it waits for, one click from its page. Once
+  // it is merged, the worktree can go.
+  pull(t, project, c, id, pr) {
+    const color = { good: t.ansi2, bad: t.ansi1, wait: t.ansi3, merged: t.ansi5 }[pr.tone] ?? t.muted;
+    return h_flex().gap(6).items_center().text_size(11.5)
+      .child(h_flex().id(`wc-pr-${id}`).h(20).mx(-5).px(5).gap(6).flex_1().min_w(0).items_center().rounded(5)
+        .hover((s) => s.bg(t.hover)).tooltip(`#${pr.number} ${pr.title}`)
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          cx.open_url(pr.url);
+        })
+        .child(svg(I("git-compare")).size(12).flex_none().text_color(color))
+        .child(div().flex_none().text_color(t.dim).child(`#${pr.number}`))
+        .child(div().min_w(0).truncate().text_color(color).child(pr.text)))
+      .when(pr.merged && c.linked, (el) => el.child(div().id(`wc-clean-${id}`).h(20).px(7).flex().flex_none().items_center().rounded(5).border_1().border_color(t.input).bg(t.raised)
+        .font_medium().text_color(t.foreground).hover((s) => s.bg(t.hover)).tooltip("Remove the worktree and its branch")
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          openRemove({ ...this.about(project, c), merged: { number: pr.number, head: c.tree.head } });
+        })
+        .child("Clean up")));
+  }
+
   card(t, project, c) {
     const { lead, rows, status } = c.crew;
     const on = Boolean(c.space) && c.space.id === this.shown;
@@ -341,6 +397,7 @@ export default class WorktreeCards extends View {
     const when = lead ? age(lead.status === "working" ? tab?.working_since : tab?.changed_at) : "";
     const id = c.space?.id ?? c.path;
     const trash = c.linked && this.hover === id;
+    const pr = pullOf(c.tree && { ...c.tree, branch: c.branch }, this.pulls[project.key]?.found, this.inside);
     return v_flex().id(`wc-${id}`).flex_none().px(11).py(9).gap(5).rounded(9).border(1).cursor_pointer()
       .border_color(on ? t.accent : t.border).bg(on ? t.selected : t.surface)
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
@@ -373,7 +430,8 @@ export default class WorktreeCards extends View {
           .child(div().flex_none().text_color(t[lead.status] ?? t.dim).child(LABEL[lead.status] ?? lead.status))
           .child(div().flex_1().child(when))))
       .when(rows.length > 0, (el) => el.child(this.crewRows(t, id, rows)))
-      .when(!lead, (el) => el.child(div().text_size(12).text_color(t.dim).child(c.space ? "No agent" : "Not open")));
+      .when(!lead, (el) => el.child(div().text_size(12).text_color(t.dim).child(c.space ? "No agent" : "Not open")))
+      .when(Boolean(pr), (el) => el.child(this.pull(t, project, c, id, pr)));
   }
 
   // The sidebar folded to its rail: the machine, the logo and a status per card.
@@ -403,6 +461,7 @@ export default class WorktreeCards extends View {
     // While git still answers, wait for the picked one rather than flash another.
     const project = projects.find((p) => p.key === this.picked[this.machine ?? ""]) ?? (pending ? null : projects[0]) ?? null;
     if (project) this.readTrees(project, cx);
+    if (project) this.readPulls(project, cx);
 
     const running = agents(), every = terminals();
     const cards = project

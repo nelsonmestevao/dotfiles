@@ -2,17 +2,18 @@
 // machine. Type a name for a new branch, or pick one that exists: each has its
 // own button, and a branch that is checked out already opens where it is. The
 // list shows at once and catches up when the fetch is done. Arrows and Enter
-// work too. Props: { machine, repo, project, logo, branch, open }, where `branch`
+// work too. It can start an agent there with a task, or just a shell; it keeps
+// your last choice. Props: { machine, repo, project, logo, branch, open }, where `branch`
 // is the one of the card it came from and `open` has the space of each folder.
 
 import { View, div, svg, image } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
+import { v_flex, h_flex, InputState, Input, Textarea, TextareaState, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
 import { exec, home, props, closeOverlay, theme, run, setShared, spaces } from "herdr";
-import { add, look, rowsFor } from "./plan.js";
+import { AGENTS, add, look, opening, rowsFor } from "./plan.js";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 const ROW = 40;
-const SHOWN = 7; // rows before the list scrolls
+const SHOWN = 6; // rows before the list scrolls
 const message = (e) => String(e?.message ?? e);
 
 function ago(ms) {
@@ -48,7 +49,15 @@ export default class WorktreeNew extends View {
     this.input.on("blur", (_e, cx) => { this.focused = false; cx.notify(); });
     this.input.focus();
     cx.timer.after(600, () => this.input.focus());
+    this.agents = []; // those installed there
+    this.agent = localStorage.getItem("agent") ?? "none";
+    this.writing = false; // the keyboard is in the task
+    this.task = TextareaState.new({ placeholder: "What should it do? You can leave this empty", rows: 3 });
+    this.task.on("submit", (_e, cx) => this.go(this.current(), cx));
+    this.task.on("focus", (_e, cx) => { this.writing = true; cx.notify(); });
+    this.task.on("blur", (_e, cx) => { this.writing = false; cx.notify(); });
     if (this.p.repo) cx.spawn(async (cx) => this.load(cx));
+    cx.spawn(async (cx) => this.findAgents(cx));
   }
 
   async git(cwd, args) {
@@ -80,6 +89,18 @@ export default class WorktreeNew extends View {
     cx.notify();
   }
 
+  async findAgents(cx) {
+    const r = await exec("sh", ["-c", 'for a; do command -v "$a" >/dev/null && echo "$a"; done; true', "sh", ...AGENTS.map((a) => a.key)], { on: this.p.machine }).catch(() => null);
+    const there = (r?.stdout ?? "").split("\n");
+    this.agents = AGENTS.filter((a) => there.includes(a.key));
+    cx.notify();
+  }
+
+  // The agent to start, or null for just a shell.
+  starts() {
+    return this.agents.find((a) => a.key === this.agent) ?? null;
+  }
+
   // The branches a new one can start from: the default one, and the card's own.
   bases() {
     return [...new Set([this.found?.base, this.p.branch].filter(Boolean))];
@@ -100,18 +121,20 @@ export default class WorktreeNew extends View {
     closeOverlay(this.p.overlay);
   }
 
-  show(path) {
+  show(path, fresh) {
     const { machine, open } = this.p;
-    const id = open?.[path];
-    if (id && spaces().some((s) => s.id === id)) run("space.select", { id });
-    else run("space.new", { folder: path, ...(machine ? { machine } : {}) });
+    const id = open?.[path], space = id && spaces().some((s) => s.id === id) ? id : null;
+    const agent = this.starts(), task = agent ? this.task.value().trim() : "";
+    const [command, args] = opening({ path, machine, space, agent, task, fresh });
+    if (command === "tab.new") run("space.select", { id: space });
+    run(command, args);
     this.done = true;
     this.close();
   }
 
   go(row, cx) {
     if (!row || !this.found || this.busy || this.done) return;
-    if (row.path) return this.show(row.path);
+    if (row.path) return this.show(row.path, false);
     this.busy = row.key;
     this.error = null;
     cx.notify();
@@ -124,7 +147,7 @@ export default class WorktreeNew extends View {
         if (!at) throw new Error(`Couldn't find the home folder on ${machine}.`);
         const path = await add((cwd, args) => this.git(cwd, args), repo, `${at}/.herdr/worktrees`, project, row, this.base);
         setShared("worktrees.changed", Date.now()); // the cards read git's list again
-        this.show(path);
+        this.show(path, true);
       } catch (e) {
         this.error = { key: row.key, text: message(e) };
       }
@@ -135,6 +158,7 @@ export default class WorktreeNew extends View {
 
   key(e, cx) {
     if (e.key === "escape") this.close();
+    else if (this.writing && !(e.key === "enter" && (e.modifiers?.control || e.modifiers?.platform))) return;
     else if (e.key === "enter") this.go(this.current(), cx);
     else if (e.key === "down" || e.key === "up") {
       const rows = this.rows();
@@ -188,23 +212,40 @@ export default class WorktreeNew extends View {
       .child(Scrollbar.vertical("wn-list").absolute().inset_0());
   }
 
-  // Where a new branch starts, one click to change.
-  from(t) {
-    return h_flex().pt(12).gap(6).items_center().text_size(12).text_color(t.dim)
-      .child(div().flex_none().mr(4).child("New branches start from"))
-      .children(this.bases().map((b) => {
-        const on = b === this.base;
-        return h_flex().id(`wn-base-${b}`).h(24).px(8).gap(5).min_w(0).items_center().rounded(6).border_1().cursor_pointer()
+  // A line of choices, one click to change.
+  choices(t, id, label, options, chosen, icon, choose) {
+    return h_flex().pt(10).gap(6).items_center().text_size(12).text_color(t.dim)
+      .child(div().w(108).flex_none().child(label))
+      .children(options.map(([key, name]) => {
+        const on = key === chosen;
+        return h_flex().id(`${id}-${key}`).h(24).px(8).gap(5).min_w(0).items_center().rounded(6).border_1().cursor_pointer()
           .border_color(on ? t.accent : t.border).text_color(on ? t.foreground : t.muted)
           .when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover)))
           .on_click((_e, cx) => {
             if (this.busy) return;
-            this.base = b;
+            choose(key);
             cx.notify();
           })
-          .child(svg(I("git-branch")).size(12).flex_none())
-          .child(div().min_w(0).truncate().child(b));
+          .child(svg(I(icon)).size(12).flex_none())
+          .child(div().min_w(0).truncate().child(name));
       }));
+  }
+
+  // What starts in the new space: a shell, or an agent and its first message.
+  start(t) {
+    const agent = this.starts();
+    return v_flex()
+      .child(this.choices(t, "wn-agent", "Start with", [["none", "Just a shell"], ...this.agents.map((a) => [a.key, a.name])], agent?.key ?? "none", "terminal", (key) => {
+        this.agent = key;
+        localStorage.setItem("agent", key);
+        if (key === "none") this.input.focus();
+        else this.task.focus();
+      }))
+      .when(Boolean(agent), (el) => el.child(Textarea.new(this.task).mt(10).h(76).px(10).py(7).rounded(8).border_1()
+        .border_color(this.writing ? t.accent : t.input).bg(t.background).text_size(13).text_color(t.foreground))
+        .child(div().pt(5).text_size(11).text_color(t.dim).child(this.current()?.path
+          ? "This branch is checked out already: write a task to start the agent there in a new tab"
+          : "Ctrl+Enter when you're done")));
   }
 
   render() {
@@ -227,7 +268,8 @@ export default class WorktreeNew extends View {
           .when(!ready, (el) => el.opacity(0.4)).when(ready, (el) => el.cursor_pointer().hover((s) => s.opacity(0.88)))
           .on_click((_e, cx) => this.go(this.current(), cx))
           .child(!current || current.fresh ? "Create" : current.path ? "Open" : "Add")))
-      .when(this.bases().length > 0, (el) => el.child(this.from(t)))
+      .when(this.bases().length > 0, (el) => el.child(this.choices(t, "wn-base", "New branch from", this.bases().map((b) => [b, b]), this.base, "git-branch", (b) => (this.base = b))))
+      .when(this.agents.length > 0, (el) => el.child(this.start(t)))
       .when(Boolean(this.error), (el) => el.child(div().mt(12).px(12).py(9).rounded(8).bg(`${t.ansi1}1f`).text_size(12.5).text_color(t.ansi1).child(this.error?.text)))
       .child(h_flex().pt(16).pb(6).items_center().text_size(11.5).text_color(t.dim)
         .child(div().flex_1().font_medium().child(this.text.trim() ? "Matches" : "Or pick a branch"))

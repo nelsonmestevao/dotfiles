@@ -5,7 +5,8 @@
 // and closes the spaces there only if nothing new turned up. The branch stays
 // unless you tick its box. When the shown space
 // goes, it shows another of the project first. Props: { machine, path, repo,
-// project, logo, spaces, shown, next, main }.
+// project, logo, spaces, shown, next, main, merged }, where `merged` has the
+// number of the pull request that has all of `head`, the worktree's commit.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -31,7 +32,7 @@ export default class WorktreeRemove extends View {
     this.handle = cx.focus_handle();
     this.handle.focus();
     this.found = null; // what inspect() saw
-    this.deleteBranch = false;
+    this.deleteBranch = Boolean(props()?.merged); // a merged branch is done
     this.busy = false;
     this.error = null;
     this.look(cx);
@@ -51,7 +52,7 @@ export default class WorktreeRemove extends View {
     this.error = null;
     cx.spawn(async (cx) => {
       try {
-        this.found = await inspect(this.git(), p.path, p.repo);
+        this.found = await inspect(this.git(), p.path, p.repo, p.merged?.head);
       } catch (e) {
         this.error = message(e);
       }
@@ -80,7 +81,7 @@ export default class WorktreeRemove extends View {
     cx.spawn(async (cx) => {
       const p = props(), git = this.git();
       try {
-        const now = await inspect(git, p.path, p.repo);
+        const now = await inspect(git, p.path, p.repo, p.merged?.head);
         const worse = riskier(this.found, now, this.deleteBranch);
         this.found = now;
         if (worse) throw new Error("Something changed since you opened this. Look again before you remove it.");
@@ -126,14 +127,16 @@ export default class WorktreeRemove extends View {
     const alert = "mods/worktree-remove/alert.svg", red = t.ansi1, amber = t.ansi3;
     const gone = this.deleteBranch || !f.branch ? f.only : 0;
     const kept = f.unpushed - gone;
+    const merged = props().merged;
     return [
+      ...(merged && f.merged ? [this.line(I("circle-check"), t.ansi5, `Pull request #${merged.number} is merged`)] : []),
       ...(f.locked !== null ? [this.line(alert, red, `Git has this worktree locked${f.locked ? `: ${f.locked}` : ""}. Unlock it first.`)] : []),
       ...(f.files.length ? [this.line(alert, red, `${many(f.files.length, "file")} with uncommitted changes will be lost`), this.fileList(t, f.files)] : []),
       ...(gone ? [this.line(alert, red, `${many(gone, "commit")} on no other branch or remote will be lost`)] : []),
       ...(f.unpushedSubmodules.length ? [this.line(alert, red, `Unpushed commits will be lost in ${f.unpushedSubmodules.join(", ")}`)] : []),
       ...(f.branch && !this.deleteBranch && kept > 0 ? [this.line(I("git-branch"), amber, `${many(kept, "commit")} not pushed. The branch keeps ${kept === 1 ? "it" : "them"}.`)] : []),
       ...busy.map((a) => this.line(I("terminal"), amber, `${a.name || a.program?.name || "An agent"} ${a.status === "working" ? "is still working" : "is waiting for you"} here`)),
-      ...(!lost.length && !f.unpushed && f.locked === null ? [this.line(I("circle-check"), t.ansi2, f.only ? "Everything is committed" : "Everything is committed and safe elsewhere")] : []),
+      ...(!lost.length && !f.unpushed && !f.merged && f.locked === null ? [this.line(I("circle-check"), t.ansi2, f.only ? "Everything is committed" : "Everything is committed and safe elsewhere")] : []),
       div().text_size(12).text_color(t.dim).child(`Deletes the folder, ignored files too${open.length ? `, and closes ${open.length === 1 ? "its space" : `its ${open.length} spaces`}` : ""}.`),
     ];
   }

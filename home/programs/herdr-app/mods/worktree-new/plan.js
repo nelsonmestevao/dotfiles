@@ -76,6 +76,25 @@ export function rowsFor(branches, text) {
   return [...(first ? [first] : []), ...rest.map((b) => ({ ...b, key: b.name }))];
 }
 
+// The agents it can start with. Codex shares a background server, whose commands
+// would run outside Herdr, unless it's told not to.
+export const AGENTS = [
+  { key: "claude", name: "Claude", argv: ["claude"] },
+  { key: "codex", name: "Codex", argv: ["codex", "--no-daemon"] },
+];
+
+// How to show a worktree: the command and its arguments. `space` is the one open
+// on it, if any. A worktree that was there already gets an agent only when you
+// wrote a task for it, and in a tab of its own.
+export function opening({ path, machine, space, agent, task, fresh }) {
+  // Herdr puts the task on the agent's command line. "update" or
+  // "--help" alone would be read as a command or an option of the agent.
+  const said = /^-|^\S+$/.test(task ?? "") ? `Task: ${task}` : task;
+  const start = agent && (fresh || task) ? { argv: agent.argv, ...(task ? { task: said } : {}) } : null;
+  if (space) return start ? ["tab.new", { space, folder: path, ...start }] : ["space.select", { id: space }];
+  return ["space.new", { folder: path, ...(machine ? { machine } : {}), ...start }];
+}
+
 // Makes the worktree for a row below `root`, and gives its folder. A new branch
 // starts at `base`, and doesn't follow it: a push should not go there.
 export async function add(git, repo, root, project, row, base) {

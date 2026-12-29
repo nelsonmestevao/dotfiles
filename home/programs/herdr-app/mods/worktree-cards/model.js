@@ -67,7 +67,8 @@ export function parseWorktrees(out) {
     const path = lines.find((l) => l.startsWith("worktree "))?.slice(9);
     if (!path || lines.some((l) => l === "bare" || l.startsWith("prunable"))) return [];
     const branch = lines.find((l) => l.startsWith("branch "))?.slice(7).replace(/^refs\/heads\//, "") ?? null;
-    return [{ path, branch, main: i === 0 }];
+    const head = lines.find((l) => l.startsWith("HEAD "))?.slice(5) ?? null;
+    return [{ path, branch, head, main: i === 0 }];
   });
 }
 
@@ -121,10 +122,10 @@ export function cardsOf(project, trees, panes, repos) {
     const tree = trees?.find((t) => t.path === path);
     // The terminal's branch is live; git's list is read now and then.
     const branch = firstPane(space, panes)?.branch ?? space.branch ?? tree?.branch ?? null;
-    return { path, branch, main: tree?.main ?? false, linked: Boolean(tree && !tree.main), gone: Boolean(at?.gone), space };
+    return { path, branch, tree, main: tree?.main ?? false, linked: Boolean(tree && !tree.main), gone: Boolean(at?.gone), space };
   });
   for (const c of open) c.shared = open.some((o) => o !== c && o.path === c.path);
-  const rest = (trees ?? []).filter((t) => !open.some((c) => c.path === t.path)).map((t) => ({ ...t, linked: !t.main, gone: false, space: null, shared: false }));
+  const rest = (trees ?? []).filter((t) => !open.some((c) => c.path === t.path)).map((t) => ({ path: t.path, branch: t.branch, tree: t, main: t.main, linked: !t.main, gone: false, space: null, shared: false }));
   return [open, rest].flatMap((list) => list.sort((a, b) => b.main - a.main));
 }
 

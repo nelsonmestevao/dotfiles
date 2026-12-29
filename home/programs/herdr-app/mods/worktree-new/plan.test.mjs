@@ -6,7 +6,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { add, look, rowsFor, slug, tidy } from "./plan.js";
+import { AGENTS, add, look, opening, rowsFor, slug, tidy } from "./plan.js";
 
 const env = {
   ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null",
@@ -111,6 +111,18 @@ test("a worktree whose folder is gone doesn't hold its branch", async (t) => {
   rmSync(path, { recursive: true });
   assert.equal((await look(git, r.repo)).branches.find((b) => b.name === "mine").path, null);
   assert.equal(await add(git, r.repo, r.root, "app", mine, null), path);
+});
+
+test("with no agent it opens a shell, and with one it hands over the task", () => {
+  const [claude] = AGENTS, path = "/w/a";
+  assert.deepEqual(opening({ path, fresh: true }), ["space.new", { folder: path }]);
+  assert.deepEqual(opening({ path, fresh: true, task: "Fix it", machine: "temis" }), ["space.new", { folder: path, machine: "temis" }]);
+  assert.deepEqual(opening({ path, fresh: true, agent: claude }), ["space.new", { folder: path, argv: ["claude"] }]);
+  assert.deepEqual(opening({ path, fresh: true, agent: claude, task: "Fix it" }), ["space.new", { folder: path, argv: ["claude"], task: "Fix it" }]);
+  assert.equal(opening({ path, fresh: true, agent: claude, task: "update" })[1].task, "Task: update");
+  assert.equal(opening({ path, fresh: true, agent: claude, task: "--help me" })[1].task, "Task: --help me");
+  assert.deepEqual(opening({ path, space: "s1", agent: claude }), ["space.select", { id: "s1" }]);
+  assert.deepEqual(opening({ path, space: "s1", agent: claude, task: "Fix it" }), ["tab.new", { space: "s1", folder: path, argv: ["claude"], task: "Fix it" }]);
 });
 
 test("git's no is passed on", async (t) => {

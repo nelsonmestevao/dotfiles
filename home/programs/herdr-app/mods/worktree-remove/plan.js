@@ -23,14 +23,17 @@ async function read(git, cwd, args) {
 }
 
 // Looks at the worktree at `path` of the repo whose git folder is `repo`.
+// `merged`: a commit GitHub merged, so it and those before it are safe.
 // Throws when git can't say, so doubt never reads as "nothing to lose".
-export async function inspect(git, path, repo) {
+export async function inspect(git, path, repo, merged = null) {
   const [gitDir, common] = (await read(git, path, ["rev-parse", "--path-format=absolute", "--absolute-git-dir", "--git-common-dir"])).trim().split("\n");
   if (common !== repo) throw new Error("This folder is no longer a worktree of the repository.");
   if (gitDir === common) throw new Error("This is the repository's main checkout, not a worktree.");
   const head = await git(path, ["symbolic-ref", "--short", "-q", "HEAD"]);
   const branch = head.ok ? head.out.trim() : null;
-  const count = async (...not) => Number(await read(git, path, ["rev-list", "--count", "HEAD", "--not", ...not]));
+  // Commits made since are not in the pull request, and still count.
+  const safe = merged ? [merged] : [];
+  const count = async (...not) => Number(await read(git, path, ["rev-list", "--count", "HEAD", "--not", ...safe, ...not]));
   const [status, log, remotes, only, list, subs] = await Promise.all([
     read(git, path, ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain", "-z", "--untracked-files=all"]),
     read(git, path, ["log", "-1", "--format=%ct %s"]),
@@ -43,6 +46,7 @@ export async function inspect(git, path, repo) {
   const lock = list.split(/\n\n+/).map((b) => b.split("\n")).find((l) => l[0] === `worktree ${path}`)?.find((l) => /^locked( |$)/.test(l));
   return {
     branch,
+    merged: Boolean(merged) && (await count()) === 0,
     at: Number(log.split(" ")[0]) * 1000,
     subject: log.trim().replace(/^\d+ ?/, ""),
     files: files(status),

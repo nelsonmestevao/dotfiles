@@ -31,11 +31,11 @@ test("git's worktree list: main first, detached kept, gone and bare left out", (
     "worktree /wt/gone\nHEAD 4\nbranch refs/heads/x\nprunable gitdir file points to non-existent location",
   ].join("\n\n") + "\n\n";
   assert.deepEqual(parseWorktrees(out), [
-    { path: "/code/app", branch: "main", main: true },
-    { path: "/wt/one", branch: "ne/one", main: false },
-    { path: "/wt/two words", branch: null, main: false },
+    { path: "/code/app", branch: "main", head: "1", main: true },
+    { path: "/wt/one", branch: "ne/one", head: "2", main: false },
+    { path: "/wt/two words", branch: null, head: "3", main: false },
   ]);
-  assert.deepEqual(parseWorktrees("worktree /code/app.git\nbare\n\nworktree /wt/one\nHEAD 2\nbranch refs/heads/one\n"), [{ path: "/wt/one", branch: "one", main: false }]);
+  assert.deepEqual(parseWorktrees("worktree /code/app.git\nbare\n\nworktree /wt/one\nHEAD 2\nbranch refs/heads/one\n"), [{ path: "/wt/one", branch: "one", head: "2", main: false }]);
 });
 
 test("projects: one per repo on the machine, spaces outside git on their own", () => {

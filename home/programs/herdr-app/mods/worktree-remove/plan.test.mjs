@@ -187,6 +187,20 @@ test("a folder git can't read is an error, not a clean worktree", async (t) => {
   await assert.rejects(inspect(git, r.wt, r.common));
 });
 
+test("a merged branch has nothing to lose, but commits made after the merge count", async (t) => {
+  const r = await repo(t);
+  await commit(r.wt, "c");
+  const head = await must(r.wt, "rev-parse", "HEAD");
+  assert.equal((await inspect(git, r.wt, r.common)).only, 1);
+  const found = await inspect(git, r.wt, r.common, head);
+  assert.deepEqual([found.merged, found.only, found.unpushed], [true, 0, 0]);
+  assert.deepEqual(losses(found, true), []);
+  await commit(r.wt, "d");
+  const later = await inspect(git, r.wt, r.common, head);
+  assert.deepEqual([later.merged, later.only], [false, 1]);
+  assert.equal(riskier(found, later, true), true);
+});
+
 test("removing the shown worktree stays in its project", () => {
   const p = { shown: "a", next: ["b", "c"], main: "/app", machine: null };
   assert.deepEqual(afterwards(p, ["a"], ["a", "b", "c", "x"]), ["space.select", { id: "b" }]);
