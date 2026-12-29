@@ -53,7 +53,8 @@ export function projectsOf(spaces, panes, repos, machine) {
 
 // A project's cards: one per open space, then the checkouts no space is in.
 // `trees`: parseWorktrees(), null until read. The order only changes when a
-// space opens, closes or moves, never with what its agents do.
+// space opens, closes or moves, never with what its agents do. `linked`: git
+// says it's a worktree, not the main checkout, so it can be removed.
 export function cardsOf(project, trees, panes, repos) {
   const open = project.spaces.map((space) => {
     const [, folder] = JSON.parse(whereOf(space, panes));
@@ -61,10 +62,10 @@ export function cardsOf(project, trees, panes, repos) {
     const tree = trees?.find((t) => t.path === path);
     // The terminal's branch is live; git's list is read now and then.
     const branch = firstPane(space, panes)?.branch ?? space.branch ?? tree?.branch ?? null;
-    return { path, branch, main: tree?.main ?? false, space };
+    return { path, branch, main: tree?.main ?? false, linked: Boolean(tree && !tree.main), space };
   });
   for (const c of open) c.shared = open.some((o) => o !== c && o.path === c.path);
-  const rest = (trees ?? []).filter((t) => !open.some((c) => c.path === t.path)).map((t) => ({ ...t, space: null, shared: false }));
+  const rest = (trees ?? []).filter((t) => !open.some((c) => c.path === t.path)).map((t) => ({ ...t, linked: !t.main, space: null, shared: false }));
   return [open, rest].flatMap((list) => list.sort((a, b) => b.main - a.main));
 }
 

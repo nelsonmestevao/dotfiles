@@ -66,6 +66,8 @@ test("cards: open ones first, main before the rest, unopened last", () => {
     ["/wt/one", "just-switched", "wt"],
     ["/wt/two", "two", null],
   ]);
+  assert.deepEqual(cardsOf(project, trees, panes, repos).map((c) => c.linked), [false, true, true]);
+  assert.deepEqual(cardsOf(project, null, panes, repos).map((c) => c.linked), [false, false]);
 });
 
 test("cards show before git lists the worktrees, and for a worktree it doesn't list yet", () => {

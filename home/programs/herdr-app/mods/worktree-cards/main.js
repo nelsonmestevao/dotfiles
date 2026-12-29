@@ -2,14 +2,16 @@
 // machine (the icon) and one of its projects (with its logo). Below it, a card
 // per worktree: its branch, what its agent is doing, and whether that agent is
 // working, needs you, is done or idle. Click a card to show its space,
-// right-click for the space menu. Worktrees no space is in come last, dimmed;
-// a click opens one. The line follows the shown space, however you got there.
+// right-click for its menu. Worktrees no space is in come last, dimmed; a click
+// opens one. The trash on a hovered card opens the worktree-remove popup. The
+// line follows the shown space, however you got there.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, agents, terminals, run, exec, theme, shared, setAgentOrder, openOverlay, window, layout } from "herdr";
+import { spaces, machines, panes, agents, terminals, run, exec, theme, shared, setAgentOrder, openOverlay, window, layout, props } from "herdr";
 import { age, agentsOf, cardsOf, doing, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
 import { logo } from "./pictures.js";
+import { cardMenu, openRemove } from "./menu.js";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 const LABEL = { working: "working", blocked: "needs you", done: "done", idle: "idle" };
@@ -36,6 +38,11 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 
 export default class WorktreeCards extends View {
   init(_props, cx) {
+    // The right-click menu is a copy of this mod, with the card in its props.
+    if (props()?.card) {
+      this.menu = cardMenu(cx);
+      return;
+    }
     this.repos = {}; // whereOf() -> { repo, name, top }, null: not in git
     this.asked = {}; // whereOf() -> when git was last asked
     this.trees = {}; // project key -> { list, at, sig }
@@ -44,6 +51,7 @@ export default class WorktreeCards extends View {
     this.machine = null;
     this.picked = JSON.parse(localStorage.getItem("picked") ?? "{}"); // machine -> project key
     this.followed = null; // the shown space and its project, once followed
+    this.hover = null; // the card under the pointer
     this.picking = null; // "machine" or "project": the list open under the line
     cx.timer.every(20000, (cx) => cx.notify());
   }
@@ -81,7 +89,8 @@ export default class WorktreeCards extends View {
   readTrees(project, cx) {
     const { key, repo, machine } = project;
     if (!repo || this.reading.has(key)) return;
-    const sig = project.spaces.map((s) => s.id).join();
+    // worktree-remove sets the shared value when it removed one.
+    const sig = JSON.stringify([project.spaces.map((s) => s.id), shared("worktrees.changed")]);
     const last = this.trees[key];
     if (last && last.sig === sig && !(window()?.active && Date.now() - last.at > TREES_EVERY)) return;
     this.reading.add(key);
@@ -225,6 +234,15 @@ export default class WorktreeCards extends View {
     else run("space.new", { folder: c.path, ...(this.machine ? { machine: this.machine } : {}) });
   }
 
+  // What the menu and the popup need to know of a card.
+  about(project, c) {
+    const here = project.spaces.filter((s) => s.id === c.space?.id || this.repos[whereOf(s, panes())]?.top === c.path);
+    return {
+      space: c.space?.id ?? null, git: Boolean(project.repo), linked: c.linked, machine: this.machine, path: c.path,
+      repo: project.repo, project: project.name, logo: this.logos[project.key] ?? null, spaces: here.map((s) => s.id),
+    };
+  }
+
   card(t, project, c) {
     const [lead, ...others] = c.agents;
     const on = Boolean(c.space?.active);
@@ -234,17 +252,31 @@ export default class WorktreeCards extends View {
     const title = c.shared ? `${name} · ${c.space.name}` : name;
     const program = lead?.program;
     const when = lead ? age(lead.status === "working" ? tab?.working_since : tab?.changed_at) : "";
-    return v_flex().id(`wc-${c.space?.id ?? c.path}`).flex_none().px(11).py(9).gap(5).rounded(9).border(1).cursor_pointer()
+    const id = c.space?.id ?? c.path;
+    const trash = c.linked && this.hover === id;
+    return v_flex().id(`wc-${id}`).flex_none().px(11).py(9).gap(5).rounded(9).border(1).cursor_pointer()
       .border_color(on ? t.accent : t.border).bg(on ? t.selected : t.surface)
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
-      .when(!c.space, (el) => el.opacity(0.55))
+      .when(!c.space && this.hover !== id, (el) => el.opacity(0.55))
+      .on_hover((h, cx) => {
+        if (h) this.hover = id;
+        else if (this.hover === id) this.hover = null;
+        cx.notify();
+      })
       .tooltip(title)
       .on_click(() => this.open(c))
-      .when(Boolean(c.space), (el) => el.on_mouse_down("right", () =>
-        openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: c.space.id } } })))
+      .when(Boolean(c.space) || c.linked, (el) => el.on_mouse_down("right", () =>
+        openOverlay({ mod: "worktree-cards", kind: "popup", width: 200, height: 260, props: { card: this.about(project, c) } })))
       .child(h_flex().gap(7).items_center()
         .child(svg(I(project.repo ? "branch" : "folder")).size(13).flex_none().text_color(t.dim))
         .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(title))
+        .when(trash, (el) => el.child(div().id(`wc-trash-${id}`).flex_none().p(3).my(-3).rounded(5).text_color(t.dim).tooltip("Remove worktree")
+          .hover((s) => s.bg(t.hover).text_color(t.ansi1))
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            openRemove(this.about(project, c));
+          })
+          .child(svg("mods/worktree-cards/trash.svg").size(13))))
         .child(this.status(t, lead?.status)))
       .when(Boolean(lead), (el) => el
         .child(div().truncate().text_size(12.5).text_color(t.muted).child(doing(lead) ?? "No task title yet"))
@@ -271,6 +303,7 @@ export default class WorktreeCards extends View {
   }
 
   render(cx) {
+    if (this.menu) return this.menu.render();
     const t = theme();
     const all = spaces(), ps = panes(), listed = machines();
     this.follow(all, ps);
