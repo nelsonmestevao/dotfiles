@@ -1,8 +1,11 @@
 // node --test mods/worktree-cards/model.test.mjs
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
-import { age, cardsOf, crew, doing, foldRows, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
+import { age, cardsOf, crew, doing, foldRows, lookCommand, parseLook, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
 
 const space = (id, folder, more = {}) => ({ id, name: id, folder, machine: null, branch: null, status: null, tabs: [{ id: `${id}-tab` }], ...more });
 const repo = (top, main = "/code/app") => ({ repo: `${main}/.git`, name: "app", top });
@@ -49,6 +52,38 @@ test("projects: one per repo on the machine, spaces outside git on their own", (
 
 test("a space git hasn't answered for yet is pending, not a project", () => {
   assert.deepEqual(projectsOf([space("a", "/a")], [], {}, null), { projects: [], pending: true });
+});
+
+test("one command looks at every folder: a worktree's repo, no repo, a folder that's gone", (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "worktree-cards-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CEILING_DIRECTORIES: dir };
+  for (const k of Object.keys(env)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|PREFIX)$/.test(k)) delete env[k];
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: join(dir, "app"), env });
+  for (const d of ["app/src", "plain"]) mkdirSync(join(dir, d), { recursive: true });
+  git("init", "-q");
+  git("commit", "-q", "--allow-empty", "-m", "x");
+  git("worktree", "add", "-q", "-b", "one", join(dir, "it's one"));
+  const folders = ["app/src", "it's one", "plain", "gone"].map((d) => join(dir, d));
+  const [cmd, args] = lookCommand(folders);
+  const app = { repo: join(dir, "app/.git"), name: "app" };
+  const out = execFileSync(cmd, args, { env, encoding: "utf8" });
+  assert.deepEqual(parseLook(out, folders), [{ ...app, top: join(dir, "app") }, { ...app, top: join(dir, "it's one") }, null, "gone"]);
+  // Cut short: no answer at all, rather than wrong ones.
+  assert.equal(parseLook(out.slice(0, 40), folders), null);
+});
+
+test("a deleted worktree stays with its repo", () => {
+  const spaces = [space("live", "/wt/app/one"), space("dead", "/wt/app/two (deleted)"), space("inner", "/code/app/.claude/worktrees/x"), space("stray", "/code/other")];
+  const repos = { [at("/wt/app/one")]: repo("/wt/app/one"), [at("/wt/app/two")]: "gone", [at("/code/app/.claude/worktrees/x")]: "gone", [at("/code/other")]: "gone" };
+  const { projects } = projectsOf(spaces, [], repos, null);
+  assert.deepEqual(projects.map((p) => [p.name, p.spaces.map((s) => s.id)]), [["app", ["live", "dead", "inner"]], ["stray", ["stray"]]]);
+  assert.deepEqual(cardsOf(projects[0], [], [], repos).map((c) => [c.path, c.gone]), [["/wt/app/one", false], ["/wt/app/two", true], ["/code/app/.claude/worktrees/x", true]]);
+});
+
+test("a deleted folder among several repos isn't guessed", () => {
+  const repos = { [at("/code/app")]: repo("/code/app"), [at("/code/b")]: { ...repo("/code/b", "/code/b"), name: "b" }, [at("/code/gone")]: "gone" };
+  assert.deepEqual(projectsOf([space("gone", "/code/gone")], [], repos, null).projects.map((p) => p.repo), [null]);
 });
 
 test("cards: open ones first, main before the rest, unopened last", () => {

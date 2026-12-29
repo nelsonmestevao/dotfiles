@@ -9,8 +9,8 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, agents, terminals, run, exec, theme, shared, setAgentOrder, openOverlay, window, layout, props } from "herdr";
-import { age, cardsOf, crew, doing, foldRows, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
+import { spaces, machines, panes, agents, terminals, focused, run, exec, theme, shared, setAgentOrder, openOverlay, window, layout, props } from "herdr";
+import { age, cardsOf, crew, doing, foldRows, lookCommand, parseLook, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
 import { logo } from "./pictures.js";
 import { cardMenu, openRemove } from "./menu.js";
 
@@ -20,6 +20,7 @@ const LABEL = { working: "working", blocked: "needs you", done: "done", idle: "i
 // removed outside Herdr, and for folders git had no answer for.
 const TREES_EVERY = 20e3;
 const NO_REPO_EVERY = 60e3;
+const RETRY_EVERY = 4e3; // a machine that gave no answer
 const ROWS = 4; // agent rows on a card before it folds
 // The same avatar colors as every mod that draws them.
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
@@ -35,6 +36,11 @@ function find(node, id) {
 
 // The sidebar's rail goes by its width, as in Herdr's own sidebar mods.
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
+// The space on screen. A space's `active` flag can name another one (see tabs-mods).
+const shownSpace = (all) => {
+  const id = focused()?.space;
+  return all.find((s) => s.id === id) ?? all.find((s) => s.active);
+};
 const machineName = (m) => m ?? "This computer";
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 
@@ -45,7 +51,8 @@ export default class WorktreeCards extends View {
       this.menu = cardMenu(cx);
       return;
     }
-    this.repos = {}; // whereOf() -> { repo, name, top }, null: not in git
+    this.repos = {}; // whereOf() -> { repo, name, top }, null: not in git, "gone": no such folder
+    this.looking = new Set(); // machines being asked
     this.asked = {}; // whereOf() -> when git was last asked
     this.trees = {}; // project key -> { list, at, sig }
     this.reading = new Set(); // project keys whose worktrees are being read
@@ -57,34 +64,37 @@ export default class WorktreeCards extends View {
     this.hover = null; // the card under the pointer
     this.picking = null; // "machine" or "project": the list open under the line
     cx.timer.every(20000, (cx) => cx.notify());
-  }
-
-  // Asks git about folders it hasn't seen, and again now and then about those
-  // outside a repo.
-  findRepos(wheres, cx) {
-    const now = Date.now(), front = window()?.active;
-    const due = [...new Set(wheres)].filter((k) => (k in this.asked ? front && this.repos[k] === null && now - this.asked[k] > NO_REPO_EVERY : true));
-    if (!due.length) return;
-    for (const k of due) this.asked[k] = now;
-    cx.spawn(async (cx) => {
-      await Promise.all(due.map(async (k) => {
-        this.repos[k] = await this.repoAt(k);
-      }));
-      cx.notify();
+    cx.timer.every(5000, (cx) => {
+      if (Object.keys(this.asked).some((k) => this.repos[k] === undefined)) cx.notify();
     });
   }
 
-  async repoAt(key) {
-    const [on, cwd] = JSON.parse(key);
-    if (!cwd) return null;
-    try {
-      const r = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd, on });
-      const [top, repo] = r.stdout.trim().split("\n");
-      if (r.code !== 0 || !repo) return null;
-      const name = repo.endsWith("/.git") ? base(repo.slice(0, -5)) : base(repo).replace(/\.git$/, "");
-      return { repo, name, top };
-    } catch {
-      return null; // the folder is gone, or the machine is away
+  // Asks git about folders it hasn't seen, and again now and then about those
+  // outside a repo. One command per machine at a time. A machine that doesn't
+  // answer is asked again: silence never means "outside git".
+  findRepos(wheres, cx) {
+    const now = Date.now(), front = window()?.active;
+    const byMachine = new Map();
+    for (const k of new Set(wheres)) {
+      const known = this.repos[k];
+      const wait = known === undefined ? RETRY_EVERY : NO_REPO_EVERY;
+      if (k in this.asked && !(now - this.asked[k] > wait && (known === undefined || (front && (known === null || known === "gone"))))) continue;
+      const [on] = JSON.parse(k);
+      byMachine.set(on, [...(byMachine.get(on) ?? []), k]);
+    }
+    for (const [on, keys] of byMachine) {
+      if (this.looking.has(on)) continue;
+      this.looking.add(on);
+      for (const k of keys) this.asked[k] = now;
+      cx.spawn(async (cx) => {
+        const folders = keys.map((k) => JSON.parse(k)[1]);
+        const [cmd, args] = lookCommand(folders);
+        const r = await exec(cmd, args, { on }).catch(() => null);
+        const found = r?.code === 0 ? parseLook(r.stdout, folders) : null;
+        if (found) keys.forEach((k, i) => (this.repos[k] = found[i]));
+        this.looking.delete(on);
+        cx.notify();
+      });
     }
   }
 
@@ -107,20 +117,27 @@ export default class WorktreeCards extends View {
   }
 
   findLogos(projects, cx) {
-    for (const p of projects) {
-      if (!p.repo || p.key in this.logos) continue;
-      this.logos[p.key] = null;
-      cx.spawn(async (cx) => {
+    const next = projects.filter((p) => p.repo && !(p.key in this.logos));
+    if (!next.length) return;
+    for (const p of next) this.logos[p.key] = null;
+    // One after another: a machine refuses a burst of commands.
+    const before = this.drawing;
+    let done;
+    this.drawing = new Promise((f) => (done = f));
+    cx.spawn(async (cx) => {
+      await before;
+      for (const p of next) {
         this.logos[p.key] = await logo(p.repo, p.machine);
         if (this.logos[p.key]) cx.notify();
-      });
-    }
+      }
+      done();
+    });
   }
 
   // Shows the machine and project of the shown space when that changes (a
   // click, a key, a notification). Picking another here holds until then.
   follow(all, ps) {
-    const s = all.find((s) => s.active);
+    const s = shownSpace(all);
     if (!s) return;
     const machine = s.machine ?? null;
     const { projects } = projectsOf([s], ps, this.repos, machine);
@@ -281,10 +298,10 @@ export default class WorktreeCards extends View {
 
   card(t, project, c) {
     const { lead, rows, status } = c.crew;
-    const on = Boolean(c.space?.active);
+    const on = Boolean(c.space) && c.space.id === this.shown;
     const tab = c.space?.tabs.find((x) => x.id === lead?.tab);
     // Outside git there's no branch, and a detached checkout has only its folder.
-    const name = c.branch ?? (project.repo ? `${base(c.path)} (detached)` : project.name);
+    const name = c.branch ?? (project.repo ? `${base(c.path)} (${c.gone ? "deleted" : "detached"})` : project.name);
     const title = c.shared ? `${name} · ${c.space.name}` : name;
     const program = lead?.program;
     const when = lead ? age(lead.status === "working" ? tab?.working_since : tab?.changed_at) : "";
@@ -334,7 +351,7 @@ export default class WorktreeCards extends View {
       .child(cell("wc-machine", machineName(this.machine), unfold).child(svg(I(this.machine ? "server" : "monitor")).size(15).text_color(t.muted)))
       .when(Boolean(project), (el) => el.child(cell("wc-project", project.name, unfold).child(this.avatar(t, project, 20))))
       .children(cards.filter((c) => c.space).map((c) => cell(`wc-${c.space.id}`, c.branch ?? c.space.name, () => this.open(c))
-        .when(c.space.active, (el) => el.bg(t.selected))
+        .when(c.space.id === this.shown, (el) => el.bg(t.selected))
         .child(c.crew.lead ? this.status(t, c.crew.status) : svg(I("branch")).size(12).text_color(t.dim))));
   }
 
@@ -342,8 +359,9 @@ export default class WorktreeCards extends View {
     if (this.menu) return this.menu.render();
     const t = theme();
     const all = spaces(), ps = panes(), listed = machines();
+    this.shown = shownSpace(all)?.id;
     this.follow(all, ps);
-    this.findRepos(all.filter((s) => s.active || (s.machine ?? null) === this.machine).map((s) => whereOf(s, ps)), cx);
+    this.findRepos(all.filter((s) => s.id === this.shown || (s.machine ?? null) === this.machine).map((s) => whereOf(s, ps)), cx);
 
     const { projects, pending } = projectsOf(all, ps, this.repos, this.machine);
     this.findLogos(projects, cx);

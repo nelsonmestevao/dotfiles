@@ -16,7 +16,47 @@ function firstPane(space, panes) {
 
 // A space's machine and folder as one key, which `repos` is kept by.
 export function whereOf(space, panes) {
-  return JSON.stringify([space.machine ?? null, firstPane(space, panes)?.cwd || space.folder]);
+  // Linux adds "(deleted)" to the folder of a shell whose folder is gone.
+  const folder = (firstPane(space, panes)?.cwd || space.folder || "").replace(/ \(deleted\)$/, "");
+  return JSON.stringify([space.machine ?? null, folder]);
+}
+
+// Asks git about many folders with one command: a machine refuses a burst of
+// them. Four lines per folder: its state, its checkout, its repo, an end mark.
+const LOOK = `for d; do
+  if ! cd "$d" 2>/dev/null; then printf 'gone\\n\\n\\n'
+  elif r=$(git rev-parse --path-format=absolute --show-toplevel --git-common-dir 2>/dev/null); then printf 'git\\n%s\\n' "$r"
+  else printf 'none\\n\\n\\n'
+  fi
+  echo .
+done`;
+export const lookCommand = (folders) => ["sh", ["-c", LOOK, "sh", ...folders]];
+
+const base = (path) => path.replace(/\/+$/, "").split("/").pop();
+
+// Per folder { repo, name, top }, null outside git, or "gone". Null for the whole
+// output when some of it is missing: that's no answer, not "outside git".
+export function parseLook(out, folders) {
+  const lines = out.split("\n");
+  if (lines.length !== folders.length * 4 + 1) return null;
+  return folders.map((_, i) => {
+    const [state, top, repo] = lines.slice(i * 4);
+    if (state !== "git") return state === "gone" ? "gone" : null;
+    return { repo, name: repo.endsWith("/.git") ? base(repo.slice(0, -5)) : base(repo).replace(/\.git$/, ""), top };
+  });
+}
+
+// What `repos` says of a place. A folder that's gone can't say its repo, so it
+// joins the one it was inside of, or the one every known folder beside it has.
+function repoOf(key, repos) {
+  if (repos[key] !== "gone") return repos[key];
+  const [machine, path] = JSON.parse(key);
+  const known = Object.entries(repos).filter(([k, r]) => r && r !== "gone" && JSON.parse(k)[0] === machine).map(([, r]) => r);
+  const parent = (p) => p.slice(0, p.lastIndexOf("/"));
+  const around = known.find((r) => r.repo.endsWith("/.git") && path.startsWith(r.repo.slice(0, -4)));
+  const beside = known.filter((r) => parent(r.top) === parent(path));
+  const kin = around ?? (new Set(beside.map((r) => r.repo)).size === 1 ? beside[0] : null);
+  return kin && { ...kin, top: path, gone: true };
 }
 
 // `git worktree list --porcelain`. Git lists the main checkout first; a bare
@@ -32,14 +72,13 @@ export function parseWorktrees(out) {
 }
 
 // The machine's projects: a repo with all its spaces, or a space outside git.
-// `repos`: whereOf() -> { repo, name, top }, null outside git, absent until git
-// answers (`pending`).
+// `repos`: whereOf() -> parseLook()'s answer, absent until there is one (`pending`).
 export function projectsOf(spaces, panes, repos, machine) {
   const byKey = new Map();
   let pending = false;
   for (const s of spaces) {
     if ((s.machine ?? null) !== machine) continue;
-    const r = repos[whereOf(s, panes)];
+    const r = repoOf(whereOf(s, panes), repos);
     if (r === undefined) {
       pending = true;
       continue;
@@ -58,14 +97,15 @@ export function projectsOf(spaces, panes, repos, machine) {
 export function cardsOf(project, trees, panes, repos) {
   const open = project.spaces.map((space) => {
     const [, folder] = JSON.parse(whereOf(space, panes));
-    const path = repos[whereOf(space, panes)]?.top ?? folder;
+    const at = repoOf(whereOf(space, panes), repos);
+    const path = at?.top ?? folder;
     const tree = trees?.find((t) => t.path === path);
     // The terminal's branch is live; git's list is read now and then.
     const branch = firstPane(space, panes)?.branch ?? space.branch ?? tree?.branch ?? null;
-    return { path, branch, main: tree?.main ?? false, linked: Boolean(tree && !tree.main), space };
+    return { path, branch, main: tree?.main ?? false, linked: Boolean(tree && !tree.main), gone: Boolean(at?.gone), space };
   });
   for (const c of open) c.shared = open.some((o) => o !== c && o.path === c.path);
-  const rest = (trees ?? []).filter((t) => !open.some((c) => c.path === t.path)).map((t) => ({ ...t, linked: !t.main, space: null, shared: false }));
+  const rest = (trees ?? []).filter((t) => !open.some((c) => c.path === t.path)).map((t) => ({ ...t, linked: !t.main, gone: false, space: null, shared: false }));
   return [open, rest].flatMap((list) => list.sort((a, b) => b.main - a.main));
 }
 
