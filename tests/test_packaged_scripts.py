@@ -69,20 +69,27 @@ case $1 in
   *) echo '{}' ;;
 esac
 ''',
-    # No terminals are open. run notes what it was asked to run in
-    # $STATE/hc-commands.
+    # Each live terminal is a file in $STATE/terminals, named after its
+    # address. run and kill note what they were asked in $STATE/hc-commands.
     'hc': '''#!/usr/bin/env bash
 case $1 in
-  ls) echo '{"terminals": []}' ;;
+  ls)
+    all=$(cat "$STATE"/terminals/* 2>/dev/null | paste -sd,)
+    printf '{"terminals": [%s]}' "$all"
+    ;;
   run) shift; echo "$*" >>"$STATE/hc-commands" ;;
+  kill) echo "$*" >>"$STATE/hc-commands"; rm "$STATE/terminals/$2" ;;
+  rm) ;;
   *) exit 1 ;;
 esac
 ''',
-    # pr view prints $STATE/gh-pr.json. pr checkout <pr> --branch <name>
+    # pr view prints $STATE/gh-pr.json, and pr list $STATE/gh-prs.json or no
+    # pull requests. pr checkout <pr> --branch <name>
     # notes the command and makes the branch where it runs.
     'gh': '''#!/usr/bin/env bash
 case "$1 $2" in
   "pr view") cat "$STATE/gh-pr.json" ;;
+  "pr list") cat "$STATE/gh-prs.json" 2>/dev/null || echo '[]' ;;
   "pr checkout") echo "$*" >>"$STATE/gh-commands"; git checkout -q -b "$5" ;;
   *) exit 1 ;;
 esac
@@ -637,6 +644,154 @@ class PackagedScriptTest(unittest.TestCase):
     def test_herd_done_leaves_the_default_branch_alone(self):
         project = self.herd_repo()
         self.assertIn('main is the default branch', self.run_it('herd', '--done', 'main', cwd=project))
+
+    def terminal(self, address, folder, **more):
+        """Opens a terminal in folder, for the hc stand-in."""
+        (self.state / 'terminals').mkdir(exist_ok=True)
+        (self.state / 'terminals' / address.replace('/', '-')).write_text(
+            json.dumps({'address': address, 'cwd': str(folder), **more}) + '\n')
+
+    def ended(self):
+        """The terminals herd ended, in order."""
+        commands = self.state / 'hc-commands'
+        lines = commands.read_text().splitlines() if commands.exists() else []
+        return [line.removeprefix('kill ') for line in lines if line.startswith('kill ')]
+
+    def add_branch(self, project, name, *files):
+        """A worktree for a new branch, with one commit for each file. Gives back its folder."""
+        path = self.worktree(name)
+        self.git('worktree', 'add', '--quiet', '--no-track', '-b', name, str(path), 'origin/main', cwd=project)
+        for file in files:
+            self.commit(path, file)
+        return path
+
+    def commit(self, path, file):
+        (path / file).write_text(f'{file}\n')
+        self.git('add', file, cwd=path)
+        self.git('commit', '--quiet', '-m', file, cwd=path)
+
+    def land(self, project, name, how):
+        """Gets a branch of project into main on the remote: merged, squashed or rebased."""
+        self.git('fetch', '--quiet', str(project), f'+{name}:refs/land', cwd=self.seed)
+        if how == 'merge':
+            self.git('merge', '--quiet', '--no-ff', '-m', 'merge', 'refs/land', cwd=self.seed)
+        elif how == 'squash':
+            self.git('merge', '--quiet', '--squash', 'refs/land', cwd=self.seed)
+            self.git('commit', '--quiet', '-m', 'squash', cwd=self.seed)
+        else:
+            self.git('cherry-pick', 'main..refs/land', cwd=self.seed)
+        self.git('push', '--quiet', 'origin', 'main', cwd=self.seed)
+
+    def branches(self, project):
+        return self.git('branch', '--format=%(refname:short)', cwd=project).split()
+
+    def test_herd_clean_removes_merged_branches_however_they_were_merged(self):
+        project = self.herd_repo()
+        ways = {'merged': 'merge', 'squashed': 'squash', 'rebased': 'rebase'}
+        for name in ways:
+            self.add_branch(project, name, f'{name}-1', f'{name}-2')
+        self.commit(self.seed, 'between')
+        for name, how in ways.items():
+            self.land(project, name, how)
+        self.terminal('t1', self.worktree('merged'))
+        self.terminal('t2', self.worktree('merged') / 'deep', parent='t1', status='done')
+        self.terminal('t3', project)
+        self.terminal('vps/t4', self.worktree('merged'))
+        before = self.git('rev-parse', 'main', cwd=project)
+
+        # --dry-run changes nothing.
+        out = self.run_it('herd', '--clean', '--dry-run')
+        self.assertIn('Would remove merged and 2 terminals', out)
+        self.assertIn('Would bring main up to date', out)
+        self.assertIn('Would remove 3, kept 0', out)
+        self.assertEqual(self.ended(), [])
+        self.assertEqual(self.git('rev-parse', 'main', cwd=project), before)
+        self.assertEqual(self.branches(project), ['main', 'merged', 'rebased', 'squashed'])
+
+        # It finds the repo from any folder.
+        out = self.run_it('herd', '--clean')
+        self.assertIn('Removed 3, kept 0', out)
+        self.assertEqual(self.branches(project), ['main'])
+        for name in ways:
+            self.assertFalse(self.worktree(name).exists())
+        # The child first. Not the one in the main checkout, nor another machine's.
+        self.assertEqual(self.ended(), ['t2', 't1'])
+        self.assertEqual(self.git('rev-parse', 'main', cwd=project), self.git('rev-parse', 'main', cwd=self.seed))
+        self.assertTrue((project / 'between').exists())
+
+    def test_herd_clean_keeps_what_could_be_lost(self):
+        project = self.herd_repo()
+        self.add_branch(project, 'fresh')
+        self.add_branch(project, 'unmerged', 'unmerged')
+        for name in ('dirty', 'working', 'waiting', 'parent', 'locked', 'here', 'later'):
+            self.add_branch(project, name, name)
+            self.land(project, name, 'squash')
+        (self.worktree('dirty') / 'notes.txt').write_text('draft\n')
+        self.git('worktree', 'lock', str(self.worktree('locked')), cwd=project)
+        self.commit(self.worktree('later'), 'after the merge')
+        self.git('worktree', 'add', '--quiet', '--detach', str(self.worktree('detached')), 'origin/main', cwd=project)
+        self.terminal('t1', self.worktree('working'), status='working')
+        self.terminal('t2', self.worktree('waiting'), status='blocked', name='helper')
+        self.terminal('t3', self.worktree('parent'), status='done')
+        self.terminal('t4', project, status='done', parent='t3')
+
+        out = self.run_it('herd', '--clean', cwd=self.worktree('here'))
+        for reason in ('fresh: its branch has no commits of its own yet', 'unmerged: its branch is not merged',
+                       'dirty: it has work that is not committed', 'working: its agent t1 is working',
+                       'waiting: its agent helper is blocked', 'parent: it started t4, which is in another folder',
+                       'locked: it is locked', 'here: herd runs in it', 'later: its branch is not merged',
+                       'detached: it has no branch', 'Removed 0, kept 10'):
+            with self.subTest(reason):
+                self.assertIn(reason, out)
+        self.assertEqual(self.ended(), [])
+        self.assertEqual(len(self.branches(project)), 10)
+
+    def test_herd_clean_keeps_the_worktree_of_its_own_terminal(self):
+        project = self.herd_repo()
+        self.add_branch(project, 'mine', 'mine')
+        self.land(project, 'mine', 'squash')
+        self.terminal('t1', self.worktree('mine'))
+        self.env['HC_TERMINAL_ID'] = 't1'
+        self.assertIn('mine: herd runs in one of its terminals', self.run_it('herd', '--clean'))
+        self.assertEqual(self.ended(), [])
+
+    def test_herd_clean_trusts_a_merged_pull_request_only_for_the_commits_it_has(self):
+        project = self.herd_repo()
+        path = self.add_branch(project, 'changed', 'one')
+        head = self.git('rev-parse', 'HEAD', cwd=path)
+
+        def pull_request(base):
+            (self.state / 'gh-prs.json').write_text(json.dumps(
+                [{'number': 7, 'headRefOid': head, 'baseRefName': base}]))
+
+        # Merged into some other branch, which may never reach main.
+        pull_request('other')
+        self.assertIn('Would remove 0, kept 1', self.run_it('herd', '--clean', '--dry-run'))
+        # A commit made after the merge.
+        pull_request('main')
+        self.commit(path, 'two')
+        self.assertIn('Would remove 0, kept 1', self.run_it('herd', '--clean', '--dry-run'))
+        self.git('reset', '--quiet', '--keep', head, cwd=path)
+        self.assertIn('Removed 1, kept 0', self.run_it('herd', '--clean'))
+
+    def test_herd_clean_leaves_the_branch_you_are_on_and_updates_main(self):
+        project = self.herd_repo()
+        self.git('switch', '--quiet', '-c', 'wip', cwd=project)
+        self.commit(project, 'mine')
+        wip = self.git('rev-parse', 'wip', cwd=project)
+        self.commit(self.seed, 'news')
+        self.git('push', '--quiet', 'origin', 'main', cwd=self.seed)
+
+        self.assertIn('Bringing main up to date', self.run_it('herd', '--clean', cwd=project))
+        self.assertEqual(self.git('rev-parse', 'main', cwd=project), self.git('rev-parse', 'main', cwd=self.seed))
+        self.assertEqual(self.git('rev-parse', 'HEAD', cwd=project), wip)
+
+        # A main with commits of its own stays as it is.
+        self.git('switch', '--quiet', 'main', cwd=project)
+        self.commit(project, 'local')
+        self.commit(self.seed, 'more')
+        self.git('push', '--quiet', 'origin', 'main', cwd=self.seed)
+        self.assertIn("main has commits origin doesn't", self.run_it('herd', '--clean', cwd=project))
 
     def test_herd_pr_opens_the_branch_of_a_pull_request(self):
         project = self.herd_repo()

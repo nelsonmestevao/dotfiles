@@ -815,7 +815,9 @@ lets it lint, test, check and build without asking.
 
 Agent skills go in `~/.agents/skills`, which Codex and other agents read. Each
 program links its own there: hc from herdr-core, orca-cli from orca, crit's
-from crit, and the writing, scripting and dependency upgrade skills from claude.
+from crit, herd-clean from herd, and the writing, scripting and dependency
+upgrade skills from claude. `/herd-clean` runs `herd --clean` on every machine:
+it removes merged branches with their worktrees and terminals.
 `~/.claude/skills` is a link to that folder, so Claude sees the same skills. On
 the Mac, Herdr.app installs `hc` and Home Manager links its skill.
 `~/.codex/AGENTS.md` links to [`AGENTS.md`](home/programs/codex/AGENTS.md), the

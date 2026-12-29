@@ -41,11 +41,21 @@ When a worktree is removed some other way (git clean-branches does that), the
 space stays open on a folder that is gone. --prune closes every such space on
 this computer.
 
+To do all of this for every merged branch at once, use --clean. It looks at each
+repo on this computer that has an hc terminal open, or a worktree in
+~/.herdr/worktrees, and at the one you are in. Where a worktree's branch is
+merged, it ends the terminals in it, which closes their tabs, then removes the
+worktree and the local branch. Last, it brings the default branch up to date.
+It never asks. It keeps, and lists, a worktree with work that is not committed
+or not merged, with an agent at work or waiting for you, or that herd runs in.
+Files that git ignores go with their worktree.
+
 Usage:
   {program} [<branch>] [options]
   {program} --pr=<pr> [options]
   {program} --done [<branch>] [--force] [--remote=<remote>]
   {program} --prune [--dry-run]
+  {program} --clean [--dry-run] [--remote=<remote>]
   {program} (-h | --help)
   {program} --version
 
@@ -58,10 +68,12 @@ Options:
   --done                 Remove the branch, its worktree and its space.
   -f --force             With --done: don't ask, and throw away work not committed.
   --prune                Close every Herdr space whose folder is gone.
-  -n --dry-run           With --prune: only list the spaces it would close.
+  --clean                Remove every merged branch, its worktree and its terminals.
+  -n --dry-run           With --prune or --clean: only list what it would do.
 
 Needs from your system:
-  git, and herdr-app or hc. gh for --pr.
+  git, and herdr-app or hc. gh for --pr. --clean needs hc, and with gh it also
+  knows which pull requests are merged.
 """
 
 import glob
@@ -69,12 +81,13 @@ import json
 import os
 import shlex
 import shutil
+import subprocess
 import sys
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from spellbook import (command_output, confirm, default_branch, error, fetch, git_config, has_ref,
-                       is_merged, log_info, parse_args, pick, step, success, try_output, worktrees)
+from spellbook import (command_output, confirm, default_branch, error, failure, fetch, git_config, has_ref,
+                       is_merged, log_info, log_warn, parse_args, pick, step, success, try_output, worktrees)
 
 
 WORKTREES = os.path.expanduser("~/.herdr/worktrees")
@@ -314,7 +327,220 @@ def run_in_new_tab(cmd, path, space_id):
         error(f"Could not start setup: {(p.errors or '').strip()}")
 
 
+# --- Cleaning up -------------------------------------------------------------
+
+def live_terminals():
+    """The live hc terminals of this computer."""
+    listing = command_output("hc", "ls", "--json")
+    # A terminal on another machine has an address like vps/t7.
+    return [terminal for terminal in json.loads(listing)["terminals"] if "/" not in terminal["address"]]
+
+def repos_in_use(terminals):
+    """The main worktree of each repo with a terminal or a herd worktree, and of the one herd runs in."""
+    folders = [os.getcwd(), *(terminal.get("cwd") for terminal in terminals),
+               *glob.glob(os.path.join(WORKTREES, "*", "*"))]
+    found = {}
+    for folder in dict.fromkeys(folders):
+        if not folder or not os.path.isdir(folder):
+            continue
+        ok, git_dir = try_output("git", "-C", folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        if ok and git_dir not in found:
+            listing = try_output("git", "-C", folder, "worktree", "list", "--porcelain")[1]
+            found[git_dir] = listing.splitlines()[0].removeprefix("worktree ")
+    return sorted(path for path in found.values() if os.path.isdir(path))
+
+def fetch_all(repos, remote):
+    """Fetch every repo at the same time. Gives back the ones that could not be fetched."""
+    # Nobody may be there to answer a question about a password or a host.
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes"}
+    running = [(repo, subprocess.Popen(["git", "-C", repo, "fetch", "--quiet", remote], env=env,
+                                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                       stderr=subprocess.DEVNULL))
+               for repo in repos]
+    return [repo for repo, fetching in running if fetching.wait() != 0]
+
+def family(terminals, path):
+    """The terminals in path, and all those they started, which end with them. Parents come first."""
+    found = [terminal for terminal in terminals if inside(terminal.get("cwd"), path)]
+    for parent in found:
+        found += [terminal for terminal in terminals
+                  if terminal.get("parent") == parent["address"] and terminal not in found]
+    return found
+
+def busy_reason(path, trees, terminals, start):
+    """Why the worktree at path can't go now, whatever its branch, or None. start is herd's folder."""
+    if inside(start, path):
+        return "herd runs in it"
+    ok, git_dir = try_output("git", "-C", path, "rev-parse", "--absolute-git-dir")
+    clean, changes = try_output("git", "-C", path, "status", "--porcelain", "--untracked-files=normal")
+    if not ok or not clean:
+        return "git can't read it"
+    if changes:
+        return "it has work that is not committed"
+    if os.path.exists(os.path.join(git_dir, "locked")):
+        return "it is locked"
+    if os.path.isdir(os.path.join(git_dir, "modules")):
+        return "it has submodules, which may hold commits of their own"
+    # path itself is one of them.
+    if len([tree for tree in trees if inside(tree[0], path)]) > 1:
+        return "another worktree is inside it"
+    for terminal in family(terminals, path):
+        name = terminal.get("name") or terminal["address"]
+        if terminal["address"] == os.environ.get("HC_TERMINAL_ID"):
+            return "herd runs in one of its terminals"
+        if terminal.get("status") in ("working", "blocked", "error"):
+            return f"its agent {name} is {terminal['status']}"
+        if not inside(terminal.get("cwd"), path):
+            return f"it started {name}, which is in another folder"
+    return None
+
+def merged_pull_request(branch, remote, bases):
+    """True when a pull request merged into one of bases has the last commit of branch."""
+    if not shutil.which("gh"):
+        return False
+    ok, found = try_output("gh", "pr", "list", "--head", branch, "--state", "merged",
+                           "--json", "number,headRefOid,baseRefName")
+    if not ok:
+        return False
+    tip = try_output("git", "rev-parse", f"refs/heads/{branch}")[1]
+    for pr in json.loads(found or "[]"):
+        head = pr["headRefOid"]
+        if pr["baseRefName"] not in bases:
+            continue
+        if head == tip:
+            return True
+        # The pull request may have got more commits from somewhere else.
+        if not try_output("git", "cat-file", "-e", head)[0]:
+            try_output("git", "fetch", "--quiet", remote, f"refs/pull/{pr['number']}/head")
+        if try_output("git", "merge-base", "--is-ancestor", tip, head)[0]:
+            return True
+    return False
+
+def unmerged_reason(branch, remote, base, bases):
+    """Why branch doesn't count as merged into base, a full ref, or None when it does."""
+    ref = f"refs/heads/{branch}"
+    ok, own = try_output("git", "rev-list", "--count", f"{base}..{ref}")
+    if not ok:
+        return "git can't compare its branch"
+    if own == "0":
+        # A new branch is in base too. Only a merge leaves the branch's last
+        # commit off the main line of base.
+        tip = try_output("git", "rev-parse", ref)[1]
+        main_line = try_output("git", "rev-list", "--first-parent", base)[1].split()
+        if tip not in main_line or merged_pull_request(branch, remote, bases):
+            return None
+        return "its branch has no commits of its own yet"
+    if is_merged(ref, base):
+        return None
+    # A rebase merge puts each commit in base, one by one. git cherry says
+    # nothing about merge commits, which can hold changes too.
+    each = try_output("git", "cherry", base, ref)[1].splitlines()
+    merges = try_output("git", "rev-list", "--merges", "--count", f"{base}..{ref}")[1]
+    if merges == "0" and each and all(line.startswith("-") for line in each):
+        return None
+    if merged_pull_request(branch, remote, bases):
+        return None
+    return "its branch is not merged"
+
+def end_terminals(terminals):
+    """End terminals and forget them. Herdr then closes their tabs. True when none is left."""
+    # The ones started last go first: a parent takes its children along.
+    for terminal in reversed(terminals):
+        try_output("hc", "kill", terminal["address"])
+        try_output("hc", "rm", terminal["address"])
+    left = {terminal["address"] for terminal in live_terminals()}
+    return not any(terminal["address"] in left for terminal in terminals)
+
+def update_default(name, remote, trees, dry_run):
+    """Fast-forward the default branch to the remote's. False when that failed."""
+    local, theirs = f"refs/heads/{name}", f"refs/remotes/{remote}/{name}"
+    if not has_ref(local) or try_output("git", "merge-base", "--is-ancestor", theirs, local)[0]:
+        return True
+    if not try_output("git", "merge-base", "--is-ancestor", local, theirs)[0]:
+        log_warn(f"{name} has commits {remote} doesn't. Left as it is")
+        return True
+    if dry_run:
+        log_info(f"Would bring {name} up to date")
+        return True
+    path = next((p for p, b in trees if b == name), None)
+    # git moves a branch that is checked out only together with its files.
+    argv = ["git", "-C", path, "merge", "--ff-only", "--quiet", theirs] if path else \
+           ["git", "fetch", "--quiet", ".", f"{theirs}:{local}"]
+    return step(f"Bringing {name} up to date", argv)
+
+def clean_repo(repo, remote, fetched, dry_run, start):
+    """Clean one repo. Gives back how many worktrees went, were kept, and what failed."""
+    os.chdir(repo)
+    name = default_branch(remote)
+    base = f"refs/remotes/{remote}/{name}"
+    if not has_ref(base):
+        return 0, 0, 0
+    if not dry_run:
+        try_output("git", "worktree", "prune")
+    trees = worktrees()
+    bases = {name, trees[0][1]}
+    gone = kept = failed = 0
+
+    for path, branch in trees[1:]:
+        # Ask again each time: an agent may have started since the last one.
+        terminals = live_terminals()
+        label = branch or path
+        if not branch:
+            reason = "it has no branch"
+        elif branch == name:
+            reason = "it is on the default branch"
+        else:
+            reason = busy_reason(path, trees, terminals, start) or unmerged_reason(branch, remote, base, bases)
+        if reason:
+            log_info(f"Kept {label}: {reason}")
+            kept += 1
+            continue
+
+        ending = family(terminals, path)
+        tabs = f" and {len(ending)} terminal{'' if len(ending) == 1 else 's'}" if ending else ""
+        if dry_run:
+            log_info(f"Would remove {label}{tabs}")
+            gone += 1
+            continue
+        if not end_terminals(ending):
+            failure(f"Kept {label}: could not end its terminals")
+            failed += 1
+        # Without --force, git stops at work that appeared since the check.
+        elif (step(f"Removing {label}{tabs}", ["git", "worktree", "remove", path])
+              and step(f"Deleting branch {branch}", ["git", "branch", "-D", branch])):
+            gone += 1
+        else:
+            failed += 1
+
+    if fetched and not update_default(name, remote, trees, dry_run):
+        failed += 1
+    return gone, kept, failed
+
+
 # --- Commands ----------------------------------------------------------------
+
+def clean(remote, dry_run):
+    """Remove every merged branch, its worktree and its terminals, in every repo in use."""
+    if not shutil.which("hc"):
+        error("herd --clean needs hc on PATH")
+
+    # clean_repo moves to each repo, so keep the folder herd was started in.
+    start = os.getcwd()
+    repos = [repo for repo in repos_in_use(live_terminals())
+             if try_output("git", "-C", repo, "remote", "get-url", remote)[0]]
+    offline = fetch_all(repos, remote)
+    gone = kept = failed = 0
+    for repo in repos:
+        print(f"\n{repo}")
+        if repo in offline:
+            log_warn(f"Could not fetch {remote}. Going on with the branches fetched before.")
+        counts = clean_repo(repo, remote, repo not in offline, dry_run, start)
+        gone, kept, failed = gone + counts[0], kept + counts[1], failed + counts[2]
+
+    print()
+    success(f"{'Would remove' if dry_run else 'Removed'} {gone}, kept {kept}" + (f", failed {failed}" if failed else ""))
+    if failed:
+        sys.exit(1)
 
 def prune(dry_run):
     """Close every space whose folder is gone, or only list them."""
@@ -386,6 +612,10 @@ def main(args):
         prune(args["--dry-run"])
         return
 
+    if args["--clean"]:
+        clean(remote, args["--dry-run"])
+        return
+
     if not try_output("git", "rev-parse", "--git-dir")[0]:
         error("Not inside a git repo")
 
@@ -454,6 +684,6 @@ def main(args):
 
 
 if __name__ == "__main__":
-    main(parse_args(__doc__, __file__, version="0.3.0"))
+    main(parse_args(__doc__, __file__, version="0.4.0"))
 
 # vim: ft=xonsh
