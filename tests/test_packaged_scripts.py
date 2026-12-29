@@ -8,12 +8,14 @@ made for each test.
 import json
 import os
 from pathlib import Path
+import pty
 import re
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 
@@ -70,12 +72,20 @@ case $1 in
 esac
 ''',
     # Each live terminal is a file in $STATE/terminals, named after its
-    # address. run and kill note what they were asked in $STATE/hc-commands.
+    # address, with a "/" turned into "_". What get adds to it is in
+    # $STATE/details. exec runs its program here, whatever the machine. run and
+    # kill note what they were asked in $STATE/hc-commands.
     'hc': '''#!/usr/bin/env bash
 case $1 in
   ls)
     all=$(cat "$STATE"/terminals/* 2>/dev/null | paste -sd,)
-    printf '{"terminals": [%s]}' "$all"
+    machines=$(cat "$STATE/machines.json" 2>/dev/null || echo '[]')
+    printf '{"terminals": [%s], "machines": %s}' "$all" "$machines"
+    ;;
+  get) cat "$STATE/details/${2//\\//_}" 2>/dev/null || exit 3 ;;
+  exec)
+    while [[ $1 != sh ]]; do shift; done
+    "$@"
     ;;
   run) shift; echo "$*" >>"$STATE/hc-commands" ;;
   kill) echo "$*" >>"$STATE/hc-commands"; rm "$STATE/terminals/$2" ;;
@@ -256,6 +266,8 @@ class PackagedScriptTest(unittest.TestCase):
         self.env = {**os.environ, 'STATE': str(self.state), 'DOTFILES': str(self.dotfiles),
                     'XDG_STATE_HOME': str(self.state),
                     'PATH': f'{stand_ins}:{os.environ["PATH"]}'}
+        # The tests may run in an hc terminal, which herd would take for its own.
+        self.env.pop('HC_TERMINAL_ID', None)
         # A running caffeinate stand-in outlives the test unless it is stopped.
         self.addCleanup(lambda: self.run_it('caffeine', 'off'))
 
@@ -648,7 +660,7 @@ class PackagedScriptTest(unittest.TestCase):
     def terminal(self, address, folder, **more):
         """Opens a terminal in folder, for the hc stand-in."""
         (self.state / 'terminals').mkdir(exist_ok=True)
-        (self.state / 'terminals' / address.replace('/', '-')).write_text(
+        (self.state / 'terminals' / address.replace('/', '_')).write_text(
             json.dumps({'address': address, 'cwd': str(folder), **more}) + '\n')
 
     def ended(self):
@@ -814,6 +826,195 @@ class PackagedScriptTest(unittest.TestCase):
         self.assertIn('Opened space alice-main', self.run_it('herd', '--pr', '7', cwd=project))
         self.assertEqual(self.git('branch', '--show-current', cwd=self.worktree('alice-main')), 'alice/main')
         self.assertEqual((self.state / 'gh-commands').read_text(), 'pr checkout 7 --branch alice/main\n')
+
+
+    # ── herd ls, inbox, status, whoami, go ───────────────────────────────
+
+    def agent(self, address, folder, status, minutes=1, msg='', title='', space=None, tab=None, seen=None, **more):
+        """A live agent, whose status is that many minutes old."""
+        self.terminal(address, folder, agent='claude-code', status=status, **more)
+        details = self.state / 'details'
+        details.mkdir(exist_ok=True)
+        labels = {'herdr.space': f'sp-{space}', 'herdr.tab': f'tb-{tab}', 'where': f'{space} / {tab}'} if space else {}
+        (details / address.replace('/', '_')).write_text(json.dumps(
+            {'address': address, 'title': title, 'labels': labels, 'status_ms': (time.time() - minutes * 60) * 1000,
+             'status': {'app': 'claude-code', 'state': status, 'msg': msg}}))
+        if seen is not None:
+            view = self.tmp / 'herdr-home/view.json'
+            view.parent.mkdir(exist_ok=True)
+            self.env['HERDR_APP_HOME'] = str(view.parent)
+            attention = json.loads(view.read_text())['attention'] if view.exists() else {}
+            attention[address] = {'word': status, 'seen': seen}
+            view.write_text(json.dumps({'attention': attention}))
+
+    def herd_json(self, *args, cwd=None):
+        out = self.run_it('herd', *args, cwd=cwd)
+        try:
+            return json.loads(out)
+        except json.JSONDecodeError:
+            self.fail(f'not JSON: {out}')
+
+    def herd_in_terminal(self, *args, cwd=None):
+        """What herd prints when its output is a terminal."""
+        ours, theirs = pty.openpty()
+        with subprocess.Popen([f'{self.packages["herd"]}/bin/herd', *args], cwd=cwd or self.tmp, env=self.env,
+                              stdin=subprocess.DEVNULL, stdout=theirs, stderr=theirs, start_new_session=True):
+            os.close(theirs)
+            chunks = []
+            while True:
+                try:
+                    chunk = os.read(ours, 4096)
+                except OSError:  # Linux ends a closed terminal with an error.
+                    break
+                if not chunk:
+                    break
+                chunks.append(chunk)
+        os.close(ours)
+        return b''.join(chunks).decode()
+
+    def addresses(self, *args, key='terminals'):
+        return [row['address'] for row in self.herd_json(*args)[key]]
+
+    def test_herd_ls_joins_agents_with_their_branch_and_tab(self):
+        project = self.herd_repo()
+        self.git('switch', '--quiet', 'feature', cwd=project)
+        (project / 'sub').mkdir()
+        self.agent('t1', project / 'sub', 'working', minutes=5, msg='Testing', title='Fix login', space='app', tab='login')
+        self.terminal('t2', self.tmp, agent='zsh')
+
+        agent, shell = self.herd_json('ls')['terminals']
+        self.assertEqual((agent['project'], agent['branch'], agent['worktree']), ('project', 'feature', str(project)))
+        self.assertEqual((agent['agent'], agent['status'], agent['message'], agent['title']),
+                         ('claude-code', 'working', 'Testing', 'Fix login'))
+        self.assertEqual(agent['space'], {'id': 'sp-app', 'name': 'app'})
+        self.assertEqual(agent['tab'], {'id': 'tb-login', 'name': 'login'})
+        self.assertAlmostEqual(agent['age_seconds'], 300, delta=60)
+        self.assertEqual((shell['program'], shell['agent'], shell['project'], shell['branch']), ('zsh', None, None, None))
+
+    def test_herd_ls_takes_names_from_the_window_when_it_is_open(self):
+        self.agent('t1', self.tmp, 'done', space='old', tab='old')
+        (self.state / 'herdr-spaces.json').write_text(json.dumps({'spaces': [
+            {'id': 'sp1', 'name': 'a / b', 'folder': '', 'machine': None,
+             'tabs': [{'id': 'tb1', 'name': 'new', 'terminals': [{'terminal': 't1'}]}]}]}))
+        row = self.herd_json('ls')['terminals'][0]
+        self.assertEqual(row['space'], {'id': 'sp1', 'name': 'a / b'})
+        self.assertEqual(row['tab'], {'id': 'tb1', 'name': 'new'})
+
+    def test_herd_ls_filters(self):
+        project = self.herd_repo()
+        (self.state / 'machines.json').write_text(json.dumps(
+            [{'name': 'vps', 'state': 'connected'}, {'name': 'old', 'state': 'offline'}]))
+        self.agent('t1', project, 'working')
+        self.agent('vps/t1', project, 'done')
+        self.terminal('t2', self.tmp, agent='zsh')
+        self.assertEqual(self.addresses('ls'), ['t1', 't2', 'vps/t1'])
+        self.assertEqual(self.addresses('ls', '--agents'), ['t1', 'vps/t1'])
+        self.assertEqual(self.addresses('ls', '--status=done'), ['vps/t1'])
+        self.assertEqual(self.addresses('ls', '--project=Project'), ['t1', 'vps/t1'])
+        self.assertEqual(self.addresses('ls', '--machine=vps'), ['vps/t1'])
+        self.assertEqual(self.addresses('ls', '--machine=local'), ['t1', 't2'])
+        self.assertEqual(self.herd_json('ls')['unreachable'], ['old'])
+        self.assertIn('no machine "nope"', self.run_it('herd', 'ls', '--machine=nope'))
+        self.assertIn('no status "nope"', self.run_it('herd', 'ls', '--status=nope'))
+
+    def test_herd_ls_prints_a_tree_in_a_terminal(self):
+        project = self.herd_repo()
+        # A title can't send codes to the terminal.
+        self.agent('t1', project, 'blocked', minutes=125, title='Fix \x1b]0;login', space='app', tab='login')
+        out = self.herd_in_terminal('ls')
+        for part in ('project', 'main', 't1', 'blocked', '2h', 'login'):
+            self.assertIn(part, out)
+        self.assertNotIn('\x1b]', out)
+        self.assertEqual(self.herd_in_terminal('ls', '--json').strip()[0], '{')
+
+    def test_herd_inbox_puts_what_waits_longest_first(self):
+        self.agent('t1', self.tmp, 'done', minutes=5)
+        self.agent('t2', self.tmp, 'done', minutes=50)
+        self.agent('t3', self.tmp, 'error')
+        self.agent('t4', self.tmp, 'blocked', parent='t1')
+        self.agent('t5', self.tmp, 'working')
+        # You looked at this one, and a helper reports to its parent.
+        self.agent('t6', self.tmp, 'done', minutes=90, seen=True)
+        self.agent('t7', self.tmp, 'done', minutes=80, parent='t1')
+        self.agent('t8', self.tmp, 'done', minutes=1, seen=False)
+        self.assertEqual(self.addresses('inbox', key='agents'), ['t4', 't3', 't2', 't1', 't8'])
+        self.assertEqual(self.addresses('inbox', '--all', key='agents'), ['t4', 't3', 't6', 't7', 't2', 't1', 't8'])
+        # An agent that asks is not in its own list.
+        self.env['HC_TERMINAL_ID'] = 't3'
+        self.assertEqual(self.addresses('inbox', key='agents'), ['t4', 't2', 't1', 't8'])
+
+    def test_herd_inbox_says_when_it_is_empty(self):
+        self.assertIn('Nothing needs you', self.herd_in_terminal('inbox'))
+        self.assertEqual(self.herd_json('inbox')['agents'], [])
+
+    def test_herd_status_shows_where_a_branch_stands(self):
+        project = self.herd_repo()
+        self.run_it('herd', 'feature', cwd=project)
+        path = self.worktree('feature')
+        self.agent('t1', path, 'done')
+        self.agent('t2', project, 'done')
+        (path / 'new.txt').write_text('new\n')
+        (self.state / 'gh-prs.json').write_text(json.dumps([{
+            'number': 7, 'title': 'Feature', 'url': 'https://example.com/7', 'state': 'OPEN', 'isDraft': False,
+            'reviewDecision': 'APPROVED', 'isCrossRepository': False,
+            'headRefOid': 'none', 'baseRefName': 'main',
+            'statusCheckRollup': [{'status': 'COMPLETED', 'conclusion': 'SUCCESS'}, {'state': 'FAILURE'}]}]))
+
+        found = self.herd_json('status', 'feature', cwd=project)
+        self.assertEqual((found['branch'], found['worktree'], found['changes']), ('feature', str(path), 1))
+        self.assertEqual((found['base'], found['ahead'], found['behind']), ('origin/main', 1, 0))
+        self.assertEqual((found['pr']['number'], found['pr']['checks']), (7, 'failing'))
+        self.assertEqual([row['address'] for row in found['agents']], ['t1'])
+        self.assertEqual(found['clean'], {'would_remove': False, 'reason': 'its branch is not merged'})
+        # With no branch, the one you are on.
+        self.assertEqual(self.herd_json('status', cwd=path)['branch'], 'feature')
+        self.assertIn('failing', self.herd_in_terminal('status', cwd=path))
+        self.assertIn('There is no branch nope', self.run_it('herd', 'status', 'nope', cwd=project))
+
+    def test_herd_status_agrees_with_clean_on_a_merged_branch(self):
+        project = self.herd_repo()
+        self.run_it('herd', 'feature', cwd=project)
+        self.git('merge', '--quiet', '--no-ff', 'feature', cwd=self.seed)
+        self.git('push', '--quiet', 'origin', 'main', cwd=self.seed)
+        self.git('fetch', '--quiet', cwd=project)
+        self.assertEqual(self.herd_json('status', 'feature', cwd=project)['clean'], {'would_remove': True, 'reason': None})
+        self.assertIn('Would remove 1', self.run_it('herd', '--clean', '--dry-run', cwd=project))
+
+    def test_herd_whoami_names_who_else_works_here(self):
+        project = self.herd_repo()
+        self.agent('t1', project, 'working', space='app', tab='login')
+        self.agent('t2', project, 'working')
+        self.agent('t3', self.tmp, 'done', parent='t1')
+        self.assertIn('not in an hc terminal', self.run_it('herd', 'whoami'))
+        self.env['HC_TERMINAL_ID'] = 't1'
+        found = self.herd_json('whoami')
+        self.assertEqual((found['me']['address'], found['me']['branch']), ('t1', 'main'))
+        self.assertEqual([row['address'] for row in found['others']], ['t2'])
+        self.assertEqual([row['address'] for row in found['helpers']], ['t3'])
+
+    def test_herd_go_shows_an_agent_by_address_name_or_branch(self):
+        project = self.herd_repo()
+        self.agent('t1', project, 'working', name='lead')
+        self.terminal('t2', project, agent='zsh')
+        for target in ('t1', 'lead', 'main'):
+            with self.subTest(target):
+                self.assertIn('Showing t1', self.run_it('herd', 'go', target))
+        self.assertEqual(self.herdr_commands(), 'agent.focus --terminal t1\n' * 3)
+        self.agent('t3', project, 'done')
+        out = self.run_it('herd', 'go', 'main')
+        self.assertIn('t1', out)
+        self.assertIn('t3', out)
+        self.assertIn('Nothing is open for nope', self.run_it('herd', 'go', 'nope'))
+        self.assertEqual(self.herdr_commands().count('\n'), 3)
+
+    def test_herd_opens_a_branch_named_like_a_command(self):
+        project = self.herd_repo()
+        self.assertIn('Opened space ls', self.run_it('herd', '--branch=ls', cwd=project))
+
+    def test_herd_takes_another_remote(self):
+        project = self.herd_repo()
+        self.git('remote', 'rename', 'origin', 'upstream', cwd=project)
+        self.assertIn('Opened space feature', self.run_it('herd', 'feature', '--remote=upstream', cwd=project))
 
 
 if __name__ == '__main__':

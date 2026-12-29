@@ -302,6 +302,12 @@ runs on any machine with only nix. A script that needs this repo, or a program
 these dotfiles set up, is a program here instead: `mode` in
 `home/programs/mode/`, `herd` in `home/programs/herd/`.
 
+`herd <branch>` opens a Herdr space on a worktree. It also tells you, and your
+agents, what is going on across machines: `herd ls` lists every terminal by
+project and branch, `herd inbox` the agents that need you, `herd status` where a
+branch stands, and `herd whoami` who else works in the same worktree. `herd go`
+shows one in the window. They print JSON when piped. See `herd --help`.
+
 ```shell
 git clone https://github.com/nelsonmestevao/spells ~/.spells
 ```
@@ -815,7 +821,7 @@ lets it lint, test, check and build without asking.
 
 Agent skills go in `~/.agents/skills`, which Codex and other agents read. Each
 program links its own there: hc from herdr-core, orca-cli from orca, crit's
-from crit, herd-clean from herd, and the writing, scripting and dependency
+from crit, herd and herd-clean from herd, and the writing, scripting and dependency
 upgrade skills from claude. `/herd-clean` runs `herd --clean` on every machine:
 it removes merged branches with their worktrees and terminals.
 `~/.claude/skills` is a link to that folder, so Claude sees the same skills. On

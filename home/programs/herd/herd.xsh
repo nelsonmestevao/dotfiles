@@ -50,9 +50,35 @@ It never asks. It keeps, and lists, a worktree with work that is not committed
 or not merged, with an agent at work or waiting for you, or that herd runs in.
 Files that git ignores go with their worktree.
 
+Five commands tell you what is going on, on this computer and on the machines
+hc knows. They change no files, branches or agents:
+
+  ls       Every terminal, by project and branch, with its tab, and the status,
+           age and title of its agent.
+  inbox    The agents that need you: blocked ones first, then failed ones, then
+           done ones, the longest wait first. It leaves out done agents you have
+           looked at in Herdr, and done helpers, which report to the agent that
+           started them. --all shows those too.
+  status   Where a branch of this repo stands: its worktree, what is not
+           committed, its pull request and checks, its agents, and if --clean
+           would remove it. It does not fetch.
+  whoami   For an agent: the terminal, tab and branch it is in, the other agents
+           in the same worktree, and its helpers.
+  go       Show a terminal in the Herdr window, by its hc address, its name or
+           its branch. With no <target>, pick one from a list.
+
+The first four print JSON when their output is not a terminal. To open a branch
+that is called like a command, use --branch.
+
 Usage:
-  {program} [<branch>] [options]
-  {program} --pr=<pr> [options]
+  {program} ls [--agents] [--status=<status>] [--project=<name>] [--machine=<name>] [--json]
+  {program} inbox [--all] [--project=<name>] [--machine=<name>] [--json]
+  {program} status [<branch>] [--remote=<remote>] [--json]
+  {program} whoami [--json]
+  {program} go [<target>]
+  {program} [<branch>] [--remote=<remote>] [--setup=<cmd>]
+  {program} --branch=<branch> [--remote=<remote>] [--setup=<cmd>]
+  {program} --pr=<pr> [--remote=<remote>] [--setup=<cmd>]
   {program} --done [<branch>] [--force] [--remote=<remote>]
   {program} --prune [--dry-run]
   {program} --clean [--dry-run] [--remote=<remote>]
@@ -70,10 +96,18 @@ Options:
   --prune                Close every Herdr space whose folder is gone.
   --clean                Remove every merged branch, its worktree and its terminals.
   -n --dry-run           With --prune or --clean: only list what it would do.
+  -b --branch=<branch>   Open this branch, whatever its name.
+  --agents               Only terminals with an agent.
+  --status=<status>      Only agents that are working, blocked, error, done or idle.
+  --project=<name>       Only this project.
+  --machine=<name>       Only this machine. "local" is this computer.
+  --all                  With inbox: also done agents you have seen, and done helpers.
+  --json                 Print JSON in a terminal too.
 
 Needs from your system:
   git, and herdr-app or hc. gh for --pr. --clean needs hc, and with gh it also
-  knows which pull requests are merged.
+  knows which pull requests are merged. ls, inbox, status, whoami and go need
+  hc, go needs herdr-app too, and status shows pull requests with gh.
 """
 
 import glob
@@ -83,11 +117,15 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 import uuid
 
+from concurrent.futures import ThreadPoolExecutor
+
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from spellbook import (command_output, confirm, default_branch, error, failure, fetch, git_config, has_ref,
-                       is_merged, log_info, log_warn, parse_args, pick, step, success, try_output, worktrees)
+from spellbook import (BLUE, GREEN, RED, RESET, YELLOW, command_output, confirm, default_branch, error, failure,
+                       fetch, git_config, has_ref, is_merged, log_info, log_warn, parse_args, pick, step, success,
+                       try_output, worktrees)
 
 
 WORKTREES = os.path.expanduser("~/.herdr/worktrees")
@@ -517,7 +555,398 @@ def clean_repo(repo, remote, fetched, dry_run, start):
     return gone, kept, failed
 
 
+# --- What is open ------------------------------------------------------------
+
+STATUS_COLORS = {"blocked": RED, "error": RED, "working": YELLOW, "done": GREEN, "idle": BLUE}
+
+# Prints four lines for each folder that is in a git worktree: the folder, the
+# repo's git folder, the top of the worktree, and the branch.
+FIND_REPOS = """
+for folder; do
+  places=$(git -C "$folder" rev-parse --path-format=absolute --git-common-dir --show-toplevel 2>/dev/null) || continue
+  printf '%s\\n%s\\n%s\\n' "$folder" "$places" "$(git -C "$folder" branch --show-current)"
+done
+"""
+
+def need_hc():
+    if not shutil.which("hc"):
+        error("herd needs hc on PATH for this")
+
+def machine_of(address):
+    """The machine in an hc address like vps/t7, or None for this computer."""
+    return address.rpartition("/")[0] or None
+
+def find_repos(machine, folders):
+    """{folder: (git folder, worktree, branch or None)} for the folders of a machine that are in git."""
+    on = ["hc", "exec", "--on", machine, "--timeout", "20"] if machine else []
+    ok, out = try_output(*on, "sh", "-c", FIND_REPOS, "sh", *folders)
+    if not ok:
+        log_warn(f"Could not ask git on {machine or 'this computer'}. Its branches are missing here.")
+        return {}
+    # The last branch may be empty, and try_output cut its line off.
+    lines = out.split("\n") + [""]
+    found = {}
+    for folder, git_dir, top, branch in zip(lines[::4], lines[1::4], lines[2::4], lines[3::4]):
+        # A detached HEAD has no branch.
+        found[folder] = (git_dir, top, branch if branch else None)
+    return found
+
+def project_name(git_dir):
+    """What a repo is called: its main worktree's folder, or the bare repo's own name."""
+    parent, name = os.path.split(git_dir)
+    return os.path.basename(parent) if name == ".git" else name.removesuffix(".git")
+
+def herdr_tabs():
+    """{address: (space, tab)} as the Herdr window has them, or {} without a window."""
+    if not shutil.which("herdr-app"):
+        return {}
+    return {terminal["terminal"]: ({"id": space["id"], "name": space["name"]}, {"id": tab["id"], "name": tab["name"]})
+            for space in herdr_spaces(required=False)
+            for tab in space.get("tabs", []) for terminal in tab["terminals"]}
+
+def labeled_tab(terminal, labels):
+    """(space, tab) from the labels Herdr puts on a terminal, for when no window can tell."""
+    prefix = f"{machine}/" if (machine := machine_of(terminal["address"])) else ""
+    where = labels.get("where") or terminal.get("where") or ""
+    names = where.split(" / ", 1) if " / " in where else [None, None]
+    return tuple({"id": prefix + labels[key], "name": name} if labels.get(key) else None
+                 for key, name in zip(("herdr.space", "herdr.tab"), names))
+
+def herdr_attention():
+    """{address: {word, seen}}: the status Herdr showed last, and whether the person saw it.
+
+    Only the app's own file has this, so go on without it when it is not there
+    or looks different.
+    """
+    home = os.environ.get("HERDR_APP_HOME") or os.path.expanduser("~/.config/herdr-app")
+    try:
+        with open(os.path.join(home, "view.json")) as file:
+            found = json.load(file)["attention"]
+        return found if isinstance(found, dict) else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+def look_around(machine=None):
+    """Every live terminal with all that is known of it, and the machines that did not answer.
+
+    machine keeps to one: its name, or "local" for this computer.
+    """
+    need_hc()
+    listing = json.loads(command_output("hc", "ls", "--json"))
+    machines = {m["name"]: m["state"] for m in listing.get("machines", [])}
+    if machine and machine != "local" and machine not in machines:
+        error(f'There is no machine "{machine}". hc knows: {", ".join(["local", *machines])}')
+    terminals = [terminal for terminal in listing["terminals"]
+                 if not machine or (machine_of(terminal["address"]) or "local") == machine]
+    folders = {}
+    for terminal in terminals:
+        if terminal.get("cwd"):
+            folders.setdefault(machine_of(terminal["address"]), {})[terminal["cwd"]] = True
+
+    with ThreadPoolExecutor(8) as pool:
+        details = pool.map(lambda terminal: try_output("hc", "get", terminal["address"]), terminals)
+        repos = dict(zip(folders, pool.map(find_repos, folders, folders.values())))
+        # A terminal that ended since the listing has no details.
+        details = [json.loads(out) if ok else {} for ok, out in details]
+
+    tabs, attention, now = herdr_tabs(), herdr_attention(), time.time()
+    rows = []
+    for terminal, more in zip(terminals, details):
+        address, labels = terminal["address"], more.get("labels") or {}
+        on = machine_of(address)
+        git_dir, top, branch = repos.get(on, {}).get(terminal.get("cwd"), (None, None, None))
+        space, tab = tabs.get(address) or labeled_tab(terminal, labels)
+        # Only agents report a status.
+        status, reported = terminal.get("status"), more.get("status") or {}
+        since = more.get("status_ms") if status else None
+        shown = attention.get(address) or {}
+        rows.append({
+            "address": address,
+            "machine": on,
+            "name": terminal.get("name"),
+            "program": terminal.get("agent"),
+            "agent": terminal.get("agent") if status else None,
+            "status": status,
+            "age_seconds": max(0, int(now - since / 1000)) if since else None,
+            "title": more.get("title") or None,
+            "message": reported.get("msg") or None,
+            # None when unknown: no window here, or it showed another status.
+            "seen": shown.get("seen") if status and shown.get("word") == status else None,
+            "project": project_name(git_dir) if git_dir else None,
+            "branch": branch,
+            "worktree": top,
+            "folder": terminal.get("cwd"),
+            "space": space,
+            "tab": tab,
+            "parent": terminal.get("parent"),
+        })
+    away = [name for name, state in machines.items() if state != "connected" and machine in (None, name)]
+    return rows, away
+
+def of_project(rows, project):
+    return [row for row in rows if not project or (row["project"] or "").lower() == project.lower()]
+
+
+# --- Printing it -------------------------------------------------------------
+
+def wants_json(args):
+    return args["--json"] or not sys.stdout.isatty()
+
+def print_json(value):
+    print(json.dumps(value, ensure_ascii=False))
+
+def warn_away(away):
+    if away:
+        log_warn(f"No answer from {', '.join(away)}")
+
+def plain(text):
+    """text on one line. An agent picks its title, so nothing in it may reach the terminal as a code."""
+    return "".join(char for char in " ".join((text or "").split()) if char.isprintable())
+
+def age(seconds):
+    if seconds is None:
+        return ""
+    for size, unit in ((86400, "d"), (3600, "h"), (60, "m")):
+        if seconds >= size:
+            return f"{seconds // size}{unit}"
+    return "now"
+
+def print_table(lines, indent=""):
+    """Print lines of cells in columns, cut to the width of the terminal. A status gets its color."""
+    if not lines:
+        return
+    lines = [[plain(cell) for cell in line] for line in lines]
+    widths = [min(40, max(len(line[i]) for line in lines)) for i in range(len(lines[0]) - 1)]
+    room = shutil.get_terminal_size().columns
+    for line in lines:
+        left = room - len(indent)
+        cells = []
+        for cell, width in zip(line, [*widths, max(room, 1)]):
+            text = cell if len(cell) <= width else cell[:width - 1] + "…"
+            text = text.ljust(width)[:max(left, 0)]
+            left -= width + 2
+            color = STATUS_COLORS.get(cell)
+            cells.append(f"{color}{text}{RESET}" if color else text)
+        print((indent + "  ".join(cells)).rstrip())
+
+def about(row):
+    """What an agent is doing, or which program runs in a terminal without one."""
+    return (row["title"] or row["message"] or row["agent"]) if row["agent"] else row["program"]
+
+def place(row):
+    return " / ".join(part for part in (row["project"] or row["folder"], row["branch"]) if part)
+
+def tab_name(row):
+    return row["tab"]["name"] if row["tab"] else None
+
+def under_parents(rows):
+    """(depth, row) for each row, with the helpers right below the agent that started them."""
+    here = {row["address"] for row in rows}
+    def below(parent, depth):
+        for row in rows:
+            if (row["parent"] if row["parent"] in here else None) == parent:
+                yield depth, row
+                yield from below(row["address"], depth + 1)
+    return below(None, 0)
+
+
 # --- Commands ----------------------------------------------------------------
+
+def list_open(args):
+    """Print every terminal, by project and branch."""
+    status = args["--status"]
+    if status and status not in STATUS_COLORS:
+        error(f'There is no status "{status}". Use one of: {", ".join(STATUS_COLORS)}')
+    rows, away = look_around(args["--machine"])
+    rows = [row for row in of_project(rows, args["--project"])
+            if (row["agent"] or not args["--agents"]) and (not status or row["status"] == status)]
+    if wants_json(args):
+        print_json({"terminals": rows, "unreachable": away})
+        return
+
+    projects = {}
+    for row in rows:
+        branches = projects.setdefault((row["project"] or "Not in git", row["machine"] or ""), {})
+        branches.setdefault(row["branch"] or ("No branch" if row["project"] else row["folder"]), []).append(row)
+    for (project, machine), branches in sorted(projects.items()):
+        print(f"{BLUE}{plain(project)}{RESET}" + (f"  on {machine}" if machine else ""))
+        for branch, inside_it in sorted(branches.items()):
+            print(f"  {plain(branch)}")
+            print_table([["  " * depth + row["address"], row["status"] or "", age(row["age_seconds"]), tab_name(row),
+                          about(row)] for depth, row in under_parents(inside_it)], indent="    ")
+    if not rows:
+        log_info("Nothing is open")
+    warn_away(away)
+
+def inbox(args):
+    """Print the agents that need the person, the most urgent first."""
+    rows, away = look_around(args["--machine"])
+    rank = {"blocked": 0, "error": 1, "done": 2}
+    waiting = [row for row in of_project(rows, args["--project"])
+               if row["status"] in rank and row["address"] != os.environ.get("HC_TERMINAL_ID")
+               and (row["status"] != "done" or args["--all"] or not (row["seen"] or row["parent"]))]
+    waiting.sort(key=lambda row: (rank[row["status"]], -(row["age_seconds"] or 0)))
+    if wants_json(args):
+        print_json({"agents": waiting, "unreachable": away})
+        return
+    print_table([[row["status"], age(row["age_seconds"]), row["address"], place(row), row["message"] or row["title"]]
+                 for row in waiting])
+    if not waiting:
+        log_info("Nothing needs you")
+    warn_away(away)
+
+def checks_result(checks):
+    """failing, pending or passing for all the checks of a pull request, or None when it has none."""
+    # A check run has a conclusion once it ends. An older commit status only has a state.
+    results = [check.get("conclusion") or check.get("state") or "PENDING" for check in checks or []]
+    if any(result not in ("SUCCESS", "NEUTRAL", "SKIPPED", "PENDING", "EXPECTED") for result in results):
+        return "failing"
+    if any(result in ("PENDING", "EXPECTED") for result in results):
+        return "pending"
+    return "passing" if results else None
+
+def branch_pull_request(branch):
+    """The pull request of a branch of this repo, an open one if there is one, or None."""
+    if not shutil.which("gh"):
+        return None
+    ok, out = try_output("gh", "pr", "list", "--head", branch, "--state", "all", "--json",
+                         "number,title,url,state,isDraft,reviewDecision,statusCheckRollup,isCrossRepository")
+    if not ok:
+        log_warn("gh could not look for a pull request")
+        return None
+    # A fork can have a branch of the same name.
+    found = [pr for pr in json.loads(out or "[]") if not pr.get("isCrossRepository")]
+    if not found:
+        return None
+    pr = next((pr for pr in found if pr.get("state") == "OPEN"), found[0])
+    return {"number": pr["number"], "title": pr.get("title"), "url": pr.get("url"),
+            "state": (pr.get("state") or "").lower() or None, "draft": bool(pr.get("isDraft")),
+            "review": (pr.get("reviewDecision") or "").lower() or None,
+            "checks": checks_result(pr.get("statusCheckRollup"))}
+
+def kept_reason(branch, path, trees, remote, name):
+    """Why --clean, run from somewhere else, would keep branch, or None when it would remove it."""
+    base = f"refs/remotes/{remote}/{name}"
+    if not path:
+        return "it has no worktree"
+    if path == trees[0][0]:
+        return "it is in the main worktree"
+    if branch == name:
+        return "it is the default branch"
+    if not has_ref(base):
+        return f"{remote}/{name} was never fetched"
+    # The branch first: an agent that asks about its own is always busy.
+    return (unmerged_reason(branch, remote, base, {name, trees[0][1]})
+            or busy_reason(path, trees, live_terminals(), None))
+
+def branch_status(branch, remote, args):
+    """Print where a branch stands."""
+    need_hc()
+    if not branch:
+        branch = try_output("git", "branch", "--show-current")[1]
+        if not branch:
+            error("Not on a branch. Name one: herd status <branch>")
+    if not has_ref(f"refs/heads/{branch}"):
+        error(f"There is no branch {branch}")
+
+    trees = worktrees()
+    path = next((p for p, b in trees if b == branch), None)
+    name = default_branch(remote)
+    changes = ahead = behind = None
+    if path:
+        ok, listing = try_output("git", "-C", path, "status", "--porcelain")
+        changes = len(listing.splitlines()) if ok else None
+    base = f"{remote}/{name}" if has_ref(f"refs/remotes/{remote}/{name}") else None
+    if base:
+        ok, counts = try_output("git", "rev-list", "--left-right", "--count",
+                                f"refs/remotes/{base}...refs/heads/{branch}")
+        if ok:
+            behind, ahead = map(int, counts.split())
+    rows = [row for row in look_around("local")[0]
+            if row["agent"] and path and row["worktree"] and os.path.realpath(row["worktree"]) == os.path.realpath(path)]
+    pr = branch_pull_request(branch)
+    reason = kept_reason(branch, path, trees, remote, name)
+    if wants_json(args):
+        print_json({"branch": branch, "worktree": path, "changes": changes, "base": base, "ahead": ahead,
+                    "behind": behind, "pr": pr, "agents": rows,
+                    "clean": {"would_remove": reason is None, "reason": reason}})
+        return
+
+    lines = [["Branch", branch], ["Worktree", path or "none"]]
+    if changes is not None:
+        lines.append(["Changes", f"{changes} not committed" if changes else "none"])
+    if ahead is not None:
+        lines.append(["Commits", f"{ahead} ahead of {base}, {behind} behind"])
+    if pr:
+        lines.append(["PR", f"#{pr['number']} {pr['title']}"])
+        lines.append(["", " · ".join(part for part in (
+            "draft" if pr["draft"] else pr["state"], (pr["review"] or "").replace("_", " "),
+            f"checks {pr['checks']}" if pr["checks"] else "no checks", pr["url"]) if part)])
+    else:
+        lines.append(["PR", "none found"])
+    lines.append(["Clean", "herd --clean would remove it" if reason is None else f"herd --clean keeps it: {reason}"])
+    print_table(lines)
+    print_table([[row["address"], row["status"], age(row["age_seconds"]), tab_name(row), about(row)] for row in rows],
+                indent="  ")
+
+def whoami(args):
+    """Print the terminal herd runs in, and the agents near it."""
+    address = os.environ.get("HC_TERMINAL_ID")
+    if not address:
+        error("herd is not in an hc terminal")
+    rows = look_around("local")[0]
+    me = next((row for row in rows if row["address"] == address), None)
+    if not me:
+        error(f"hc has no live terminal {address}")
+    helpers = [row for row in rows if row["parent"] == address]
+    others = [row for row in rows if row["agent"] and row["address"] != address
+              and me["worktree"] and row["worktree"] == me["worktree"]]
+    if wants_json(args):
+        print_json({"me": me, "others": others, "helpers": helpers})
+        return
+    print_table([["Terminal", address], ["Place", place(me)], ["Worktree", me["worktree"] or "none"],
+                 ["Tab", " / ".join(part["name"] or "" for part in (me["space"], me["tab"]) if part) or "none"],
+                 ["Started by", me["parent"] or "you"]])
+    for title, found in (("Also in this worktree", others), ("Helpers", helpers)):
+        if found:
+            print(f"\n{title}")
+            print_table([[row["address"], row["status"], age(row["age_seconds"]), about(row)] for row in found], indent="  ")
+
+def go(target):
+    """Show the terminal target names in the Herdr window."""
+    if not shutil.which("herdr-app"):
+        error("herd go needs herdr-app on PATH")
+    rows = look_around()[0]
+    if target:
+        found = next((match for key in ("address", "name", "branch")
+                      if (match := [row for row in rows if row[key] == target])), [])
+        # On a branch, its agents matter more than its shells.
+        found = [row for row in found if row["agent"]] or found
+        if not found:
+            error(f"Nothing is open for {target}. To open a branch: herd {target}")
+    else:
+        found = rows
+        if not found:
+            error("Nothing is open")
+
+    row = found[0]
+    if len(found) > 1 or not target:
+        lines = [f"{row['address']}  {plain(place(row))}  {plain(row['status'])}  {plain(about(row))}" for row in found]
+        if not sys.stdin.isatty():
+            error("Name one of these by its address:\n" + "\n".join(lines))
+        chosen = pick(lines, "Pick a terminal...").split()
+        row = next((row for row in found if chosen and row["address"] == chosen[0]), None)
+        if not row:
+            sys.exit(1)
+
+    if row["agent"]:
+        herdr_do("agent.focus", "--terminal", row["address"])
+    elif row["space"] and row["tab"]:
+        herdr_do("space.select", "--id", row["space"]["id"])
+        herdr_do("tab.select", "--id", row["tab"]["id"])
+    else:
+        error(f"{row['address']} is in no tab. Attach to it: hc attach {row['address']}")
+    success(f"Showing {row['address']}, {place(row)}")
 
 def clean(remote, dry_run):
     """Remove every merged branch, its worktree and its terminals, in every repo in use."""
@@ -608,6 +1037,22 @@ def done(branch, remote, force):
 def main(args):
     remote = args["--remote"]
 
+    if args["ls"]:
+        list_open(args)
+        return
+
+    if args["inbox"]:
+        inbox(args)
+        return
+
+    if args["whoami"]:
+        whoami(args)
+        return
+
+    if args["go"]:
+        go(args["<target>"])
+        return
+
     if args["--prune"]:
         prune(args["--dry-run"])
         return
@@ -618,6 +1063,10 @@ def main(args):
 
     if not try_output("git", "rev-parse", "--git-dir")[0]:
         error("Not inside a git repo")
+
+    if args["status"]:
+        branch_status(args["<branch>"], remote, args)
+        return
 
     # Forget worktrees whose folder was deleted by hand, so their branches
     # can have a worktree again.
@@ -634,7 +1083,7 @@ def main(args):
     spaces = herdr_spaces() if app else None
 
     pr = args["--pr"]
-    branch, from_fork = (pull_request(pr) if pr else (args["<branch>"], False))
+    branch, from_fork = (pull_request(pr) if pr else (args["--branch"] or args["<branch>"], False))
     fetched = False
     if not branch:
         fetch(remote)
@@ -684,6 +1133,6 @@ def main(args):
 
 
 if __name__ == "__main__":
-    main(parse_args(__doc__, __file__, version="0.4.0"))
+    main(parse_args(__doc__, __file__, version="0.5.0"))
 
 # vim: ft=xonsh
