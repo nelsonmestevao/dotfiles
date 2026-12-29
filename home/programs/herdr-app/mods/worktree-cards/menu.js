@@ -1,6 +1,6 @@
-// A card's right-click menu: Herdr's own space menu, with the worktree-remove
-// popup in place of Herdr's. A worktree no space is in can only be opened or
-// removed. Arrows and Enter choose, Esc closes.
+// A card's right-click menu: Herdr's own space menu, with the worktree-new
+// and worktree-remove popups in place of Herdr's. A worktree no space is in can
+// only be opened or removed. Arrows and Enter choose, Esc closes.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -11,13 +11,17 @@ export function openRemove({ machine, path, repo, project, logo, spaces, shown, 
   openOverlay({ mod: "worktree-remove", kind: "dialog", modal: true, width: 460, props: { machine, path, repo, project, logo, spaces, shown, next, main } });
 }
 
+export function openNew({ machine, repo, project, logo, branch, open }) {
+  openOverlay({ mod: "worktree-new", kind: "dialog", width: 560, props: { machine, repo, project, logo, branch, open } });
+}
+
 function items(c) {
   const dialog = (action, width, height) => () => openOverlay({ mod: "worktree", kind: "dialog", width, height, props: { space: c.space, action } });
   const removal = c.linked ? [["trash", "Remove worktree", () => openRemove(c)]] : [];
   if (!c.space) return [["plus", "Open", () => run("space.new", { folder: c.path, ...(c.machine ? { machine: c.machine } : {}) })], ...removal];
   return [
     ["square-pen", "Rename", () => run("space.rename", { id: c.space })],
-    ...(c.git ? [["plus", "New worktree", dialog("new", 440, 260)], ["git-branch", "Open worktree", dialog("open", 560, 480)]] : []),
+    ...(c.git ? [["plus", "New worktree", () => openNew(c)], ["git-branch", "Open worktree", dialog("open", 560, 480)]] : []),
     ...removal,
     ["x", "Close", () => run("space.close", { id: c.space })],
   ];

@@ -4,16 +4,17 @@
 // working, needs you, is done or idle. Its other agents and the sub-agents they
 // started have a row each: click one to look at it. Click a card to show its space,
 // right-click for its menu. Worktrees no space is in come last, dimmed; a click
-// opens one. The trash on a hovered card opens the worktree-remove popup. The
-// line follows the shown space, however you got there. Drag a project in its list
-// to move it; each machine keeps its own order.
+// opens one. The trash on a hovered card opens the worktree-remove popup, and "New
+// worktree" below the cards the worktree-new one. The line follows the shown
+// space, however you got there. Drag a project in its list to move it; each
+// machine keeps its own order.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, agents, terminals, focused, run, exec, theme, shared, setAgentOrder, openOverlay, window, layout, props } from "herdr";
 import { age, cardsOf, crew, doing, foldRows, lookCommand, moved, nextTo, ordered, parseLook, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
 import { logo } from "./pictures.js";
-import { cardMenu, openRemove } from "./menu.js";
+import { cardMenu, openNew, openRemove } from "./menu.js";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 const LABEL = { working: "working", blocked: "needs you", done: "done", idle: "idle" };
@@ -230,14 +231,6 @@ export default class WorktreeCards extends View {
       .child(svg(I("plus")).size(13).flex_none()).child(label);
   }
 
-  // Only a plus, like the trash on a card: its tooltip says what it does.
-  newWorktree(t, project) {
-    return h_flex().flex_none().px(8).child(div().id("wc-new-worktree").flex_none().p(3).rounded(5).text_color(t.dim).cursor_pointer().tooltip("New worktree")
-      .hover((s) => s.bg(t.hover).text_color(t.ansi2))
-      .on_click(() => openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: { space: project.spaces[0].id, action: "new" } }))
-      .child(svg(I("plus")).size(13)));
-  }
-
   machineList(t, all, listed) {
     return listed.map((m) => this.option(t, `wc-m-${m.name ?? "local"}`, m.name === this.machine, () => (this.machine = m.name))
       .child(svg(I(m.name ? "server" : "monitor")).size(15).flex_none().text_color(t.muted))
@@ -293,12 +286,13 @@ export default class WorktreeCards extends View {
     else run("space.new", { folder: c.path, ...(this.machine ? { machine: this.machine } : {}) });
   }
 
-  // What the menu and the popup need to know of a card.
+  // What the menu and the popups need to know of a card.
   about(project, c) {
     const here = project.spaces.filter((s) => s.id === c.space?.id || this.repos[whereOf(s, panes())]?.top === c.path);
     return {
       space: c.space?.id ?? null, git: Boolean(project.repo), linked: c.linked, machine: this.machine, path: c.path,
       repo: project.repo, project: project.name, logo: this.logos[project.key] ?? null, spaces: here.map((s) => s.id),
+      branch: c.branch, open: Object.fromEntries(this.cards.filter((o) => o.space).map((o) => [o.path, o.space.id])),
       shown: this.shown ?? null, ...nextTo(this.cards, c.path),
     };
   }
@@ -431,7 +425,8 @@ export default class WorktreeCards extends View {
             ...(offline ? [note(`${machineName(this.machine)} is offline.`)] : []),
             ...cards.map((c) => this.card(t, project, c)),
             ...(!project && !offline ? [loading ? note("Loading…") : this.action(t, "wc-new-space", "New space", () => this.newSpace())] : []),
-            ...(project?.repo && !offline ? [this.newWorktree(t, project)] : []),
+            ...(project?.repo && !offline ? [this.action(t, "wc-new-worktree", "New worktree", () =>
+              openNew(this.about(project, cards.find((c) => c.space?.id === this.shown) ?? cards[0])))] : []),
           ];
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
       .child(this.line(t, project, elsewhere, offline ? "Offline" : loading ? "Loading…" : "No projects"))
