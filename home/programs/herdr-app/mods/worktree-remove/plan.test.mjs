@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { files, inspect, losses, remove, riskier } from "./plan.js";
+import { busyAgents, files, inspect, losses, remove, riskier } from "./plan.js";
 
 const env = {
   ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null",
@@ -51,6 +51,17 @@ test("git's status: names with spaces, and a rename once", () => {
     { state: "M", path: "src/a b.ts" }, { state: "R", path: "new" }, { state: "?", path: "notes.md" },
   ]);
   assert.deepEqual(files(""), []);
+});
+
+test("busy agents: the space's own and the sub-agents under them", () => {
+  const listed = [{ address: "t1", space: "a", status: "idle" }, { address: "t2", space: "b", status: "working" }];
+  const all = [
+    { address: "t3", parent: "t1", state: "live", status: null },
+    { address: "t4", parent: "t3", state: "live", status: "working" },
+    { address: "t5", parent: "t2", state: "live", status: "working" },
+    { address: "t6", parent: "t1", state: "exited", status: "working" },
+  ];
+  assert.deepEqual(busyAgents(new Set(["a"]), listed, all).map((a) => a.address), ["t4"]);
 });
 
 test("a clean, pushed worktree has nothing to lose, and goes", async (t) => {

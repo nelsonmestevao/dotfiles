@@ -7,8 +7,8 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, props, closeOverlay, theme, spaces, agents, run, notify, setShared } from "herdr";
-import { inspect, losses, remove, riskier } from "./plan.js";
+import { exec, props, closeOverlay, theme, spaces, agents, terminals, run, notify, setShared } from "herdr";
+import { busyAgents, inspect, losses, remove, riskier } from "./plan.js";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 const SHOWN = 5; // files listed before "and N more"
@@ -62,7 +62,7 @@ export default class WorktreeRemove extends View {
     const ids = new Set(props()?.spaces ?? []);
     return {
       open: spaces().filter((s) => ids.has(s.id)),
-      busy: agents().filter((a) => ids.has(a.space) && (a.status === "working" || a.status === "blocked")),
+      busy: busyAgents(ids, agents(), terminals()),
     };
   }
 
@@ -126,7 +126,7 @@ export default class WorktreeRemove extends View {
       ...(gone ? [this.line(alert, red, `${many(gone, "commit")} on no other branch or remote will be lost`)] : []),
       ...(f.unpushedSubmodules.length ? [this.line(alert, red, `Unpushed commits will be lost in ${f.unpushedSubmodules.join(", ")}`)] : []),
       ...(f.branch && !this.deleteBranch && kept > 0 ? [this.line(I("git-branch"), amber, `${many(kept, "commit")} not pushed. The branch keeps ${kept === 1 ? "it" : "them"}.`)] : []),
-      ...busy.map((a) => this.line(I("terminal"), amber, `${a.program?.name ?? "An agent"} ${a.status === "working" ? "is still working" : "is waiting for you"} here`)),
+      ...busy.map((a) => this.line(I("terminal"), amber, `${a.name || a.program?.name || "An agent"} ${a.status === "working" ? "is still working" : "is waiting for you"} here`)),
       ...(!lost.length && !f.unpushed && f.locked === null ? [this.line(I("circle-check"), t.ansi2, f.only ? "Everything is committed" : "Everything is committed and safe elsewhere")] : []),
       div().text_size(12).text_color(t.dim).child(`Deletes the folder, ignored files too${open.length ? `, and closes ${open.length === 1 ? "its space" : `its ${open.length} spaces`}` : ""}.`),
     ];
@@ -152,7 +152,7 @@ export default class WorktreeRemove extends View {
     const inside = this.inside();
     const ready = Boolean(f) && f.locked === null && !this.busy;
     const safe = ready && !lost.length && !inside.busy.length;
-    const label = this.busy ? "Removing…" : lost.length ? `Remove and lose ${lost.join(", ")}` : inside.busy.length ? "Stop the agent and remove" : "Remove";
+    const label = this.busy ? "Removing…" : lost.length ? `Remove and lose ${lost.join(", ")}` : inside.busy.length ? `Stop ${inside.busy.length === 1 ? "the agent" : `${inside.busy.length} agents`} and remove` : "Remove";
     const [bg, fg] = lost.length ? [t.ansi1, t.background] : [t.solid, t.solid_foreground];
     const button = (id) => h_flex().id(id).h(32).px(14).gap(8).flex_none().items_center().rounded(8).border(1).text_size(12.5).font_medium();
     return v_flex().id("worktree-remove").track_focus(this.handle).w_full().p(18).gap(14).bg(t.popover).text_size(13).text_color(t.foreground)

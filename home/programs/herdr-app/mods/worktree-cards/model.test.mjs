@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { age, agentsOf, cardsOf, doing, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
+import { age, cardsOf, crew, doing, foldRows, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
 
 const space = (id, folder, more = {}) => ({ id, name: id, folder, machine: null, branch: null, status: null, tabs: [{ id: `${id}-tab` }], ...more });
 const repo = (top, main = "/code/app") => ({ repo: `${main}/.git`, name: "app", top });
@@ -92,20 +92,31 @@ test("the most urgent status wins", () => {
   assert.equal(urgent([null]), null);
 });
 
-test("a space's agents: the most urgent first, with the sub-agents they started", () => {
+test("a space's crew: the most urgent agent, then rows for the rest, sub-agents under their own", () => {
   const listed = [
-    { address: "t1", space: "a", status: "working", seq: 9, title: "x", program: {} },
-    { address: "t2", space: "a", status: "blocked", seq: 1, title: "y", program: {} },
-    { address: "t3", space: "b", status: "blocked", seq: 1, title: "z", program: {} },
+    { address: "t1", space: "a", status: "working", title: "x", program: {} },
+    { address: "t2", space: "a", status: "done", title: "y", program: {} },
+    { address: "t3", space: "b", status: "blocked", title: "z", program: {} },
   ];
   const all = [
-    { address: "t4", parent: "t1", state: "live", status: "error", name: "helper" },
+    { address: "t4", parent: "t1", state: "live", status: "working", name: "helper" },
     { address: "t5", parent: "t4", state: "live", status: "done", name: "deep" },
     { address: "t6", parent: "t1", state: "exited", status: "working" },
     { address: "t7", parent: "t1", state: "live", status: null },
     { address: "t3", parent: "t1", state: "live", status: "blocked" },
+    { address: "t8", parent: "t2", state: "live", status: "error", name: "stuck" },
   ];
-  assert.deepEqual(agentsOf({ id: "a" }, listed, all).map((a) => [a.address, a.status]), [["t2", "blocked"], ["t4", "blocked"], ["t1", "working"], ["t5", "idle"]]);
+  const c = crew({ id: "a" }, listed, all);
+  assert.equal(c.lead.address, "t2");
+  assert.equal(c.status, "blocked");
+  assert.deepEqual(c.rows.map((r) => [r.address, r.status, r.depth]), [["t8", "blocked", 1], ["t1", "working", 0], ["t4", "working", 1], ["t5", "idle", 2]]);
+  assert.deepEqual(crew({ id: "empty" }, listed, all), { lead: null, rows: [], status: null });
+});
+
+test("a long crew folds to its most urgent rows, in their own order", () => {
+  const rows = ["idle", "working", "idle", "idle", "blocked", "idle"].map((status, address) => ({ address, status }));
+  assert.deepEqual(foldRows(rows, 4).map((r) => r.address), [0, 1, 2, 4]);
+  assert.deepEqual(foldRows(rows.slice(0, 5), 4).length, 5);
 });
 
 test("what an agent is doing: its title, unless that says nothing", () => {

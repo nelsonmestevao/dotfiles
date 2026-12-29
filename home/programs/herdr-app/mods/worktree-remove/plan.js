@@ -84,6 +84,22 @@ async function submodules(git, path, gitDir) {
   return { all, unpushed };
 }
 
+// The agents at work in these spaces (`ids`), or waiting for you: those in
+// `listed` (agents()), and the sub-agents they started, which only `all`
+// (terminals()) has when they have no pane.
+export function busyAgents(ids, listed, all) {
+  const inside = listed.filter((a) => ids.has(a.space));
+  const known = new Set(listed.map((a) => a.address));
+  for (let i = 0; i < inside.length; i++) {
+    for (const t of all) {
+      if (t.parent !== inside[i].address || t.state !== "live" || known.has(t.address)) continue;
+      known.add(t.address);
+      inside.push(t);
+    }
+  }
+  return inside.filter((a) => ["working", "blocked", "error"].includes(a.status));
+}
+
 // What would be gone for good, in words. A branch keeps its commits, so they
 // count only when it's deleted too, or when there's no branch.
 export function losses(found, deleteBranch) {

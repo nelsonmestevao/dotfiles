@@ -69,21 +69,30 @@ export function cardsOf(project, trees, panes, repos) {
   return [open, rest].flatMap((list) => list.sort((a, b) => b.main - a.main));
 }
 
-// A space's agents, the most urgent first, sub-agents included. One without a
-// pane isn't in `listed` (agents()), so it comes from `all` (terminals()): there
-// an error needs you, and done is news for its parent only.
-export function agentsOf(space, listed, all) {
+// A space's agents: `lead`, the most urgent; `rows`, the lead's sub-agents, then
+// each other agent with its own, `depth` deep; `status`, the most urgent of all.
+// A sub-agent without a pane isn't in `listed` (agents()), so it comes from `all`
+// (terminals()): there an error needs you, and done is news for its parent only.
+export function crew(space, listed, all) {
   const known = new Set(listed.map((a) => a.address));
-  const out = listed.filter((a) => a.space === space.id);
-  for (let i = 0; i < out.length; i++) {
-    for (const t of all) {
-      if (t.parent !== out[i].address || t.state !== "live" || !t.status || known.has(t.address)) continue;
-      known.add(t.address);
-      out.push({ ...t, tab: out[i].tab, status: t.status === "error" ? "blocked" : t.status === "done" ? "idle" : t.status });
-    }
-  }
-  // Stable: a parent stays before the sub-agents as urgent as it.
-  return out.sort((a, b) => rank(b.status) - rank(a.status));
+  const under = (parent, depth) => all.flatMap((t) => {
+    if (t.parent !== parent || t.state !== "live" || !t.status || known.has(t.address)) return [];
+    known.add(t.address);
+    const status = t.status === "error" ? "blocked" : t.status === "done" ? "idle" : t.status;
+    return [{ ...t, status, depth }, ...under(t.address, depth + 1)];
+  });
+  const [lead = null, ...others] = listed.filter((a) => a.space === space.id).sort((a, b) => rank(b.status) - rank(a.status));
+  if (!lead) return { lead, rows: [], status: null };
+  const rows = [...under(lead.address, 1), ...others.flatMap((a) => [{ ...a, depth: 0 }, ...under(a.address, 1)])];
+  return { lead, rows, status: urgent([lead, ...rows].map((a) => a.status)) };
+}
+
+// The rows to show folded: the `max` most urgent, in the order they had. One
+// row over isn't folded, as the line that says so would take its place.
+export function foldRows(rows, max) {
+  if (rows.length <= max + 1) return rows;
+  const top = new Set([...rows].sort((a, b) => rank(b.status) - rank(a.status)).slice(0, max));
+  return rows.filter((r) => top.has(r));
 }
 
 // An agent's title says what it works on, unless it's the program's name, a

@@ -1,7 +1,8 @@
 // Worktree cards: the sidebar of the `worktrees` layout. One line picks a
 // machine (the icon) and one of its projects (with its logo). Below it, a card
 // per worktree: its branch, what its agent is doing, and whether that agent is
-// working, needs you, is done or idle. Click a card to show its space,
+// working, needs you, is done or idle. Its other agents and the sub-agents they
+// started have a row each: click one to look at it. Click a card to show its space,
 // right-click for its menu. Worktrees no space is in come last, dimmed; a click
 // opens one. The trash on a hovered card opens the worktree-remove popup. The
 // line follows the shown space, however you got there.
@@ -9,7 +10,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, agents, terminals, run, exec, theme, shared, setAgentOrder, openOverlay, window, layout, props } from "herdr";
-import { age, agentsOf, cardsOf, doing, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
+import { age, cardsOf, crew, doing, foldRows, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
 import { logo } from "./pictures.js";
 import { cardMenu, openRemove } from "./menu.js";
 
@@ -19,6 +20,7 @@ const LABEL = { working: "working", blocked: "needs you", done: "done", idle: "i
 // removed outside Herdr, and for folders git had no answer for.
 const TREES_EVERY = 20e3;
 const NO_REPO_EVERY = 60e3;
+const ROWS = 4; // agent rows on a card before it folds
 // The same avatar colors as every mod that draws them.
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 
@@ -51,6 +53,7 @@ export default class WorktreeCards extends View {
     this.machine = null;
     this.picked = JSON.parse(localStorage.getItem("picked") ?? "{}"); // machine -> project key
     this.followed = null; // the shown space and its project, once followed
+    this.unfolded = new Set(); // cards showing every agent row
     this.hover = null; // the card under the pointer
     this.picking = null; // "machine" or "project": the list open under the line
     cx.timer.every(20000, (cx) => cx.notify());
@@ -243,8 +246,41 @@ export default class WorktreeCards extends View {
     };
   }
 
+  programIcon(t, p, size) {
+    if (!p?.icon) return null;
+    return p.tint ? svg(p.icon).size(size).flex_none().text_color(t.muted) : image(p.icon).size(size).flex_none();
+  }
+
+  // The card's other agents, and the sub-agents under the one that started them.
+  crewRows(t, id, rows) {
+    const all = this.unfolded.has(id), shown = all ? rows : foldRows(rows, ROWS);
+    const toggle = (_e, cx) => {
+      cx.stop_propagation();
+      all ? this.unfolded.delete(id) : this.unfolded.add(id);
+      cx.notify();
+    };
+    const label = (a) => (a.depth ? a.name || a.template || doing(a) : doing(a)) || a.program?.name || a.address;
+    return v_flex().pt(5).gap(1).border_t(1).border_color(t.border)
+      .children(shown.map((a) => {
+        const icon = this.programIcon(t, a.program, 12);
+        return h_flex().id(`wc-a-${a.address}`).h(24).pl(4 + a.depth * 12).pr(1).gap(7).items_center().rounded(6).text_size(12)
+          .hover((s) => s.bg(t.hover)).tooltip(`${label(a)}: ${LABEL[a.status] ?? a.status}`)
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            // A sub-agent has no pane of its own, so it opens over the tab.
+            run(a.depth ? "terminal.peek" : "agent.focus", { terminal: a.address });
+          })
+          .when(Boolean(icon), (el) => el.child(icon))
+          .child(div().flex_1().min_w(0).truncate().text_color(a.status === "idle" ? t.dim : t.muted).child(label(a)))
+          .child(this.status(t, a.status));
+      }))
+      .when(all || shown.length < rows.length, (el) => el.child(h_flex().id(`wc-more-${id}`).h(22).pl(4).items_center().rounded(6).text_size(11.5).text_color(t.dim)
+        .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(toggle)
+        .child(all ? "Show fewer" : `${rows.length - shown.length} more`)));
+  }
+
   card(t, project, c) {
-    const [lead, ...others] = c.agents;
+    const { lead, rows, status } = c.crew;
     const on = Boolean(c.space?.active);
     const tab = c.space?.tabs.find((x) => x.id === lead?.tab);
     // Outside git there's no branch, and a detached checkout has only its folder.
@@ -277,15 +313,15 @@ export default class WorktreeCards extends View {
             openRemove(this.about(project, c));
           })
           .child(svg("mods/worktree-cards/trash.svg").size(13))))
-        .child(this.status(t, lead?.status)))
+        .child(this.status(t, status)))
       .when(Boolean(lead), (el) => el
         .child(div().truncate().text_size(12.5).text_color(t.muted).child(doing(lead) ?? "No task title yet"))
         .child(h_flex().gap(6).items_center().text_size(11.5).text_color(t.dim)
-          .when(Boolean(program?.icon), (el) => el.child(program.tint ? svg(program.icon).size(13).flex_none().text_color(t.muted) : image(program.icon).size(13).flex_none()))
+          .when(Boolean(program?.icon), (el) => el.child(this.programIcon(t, program, 13)))
           .child(div().min_w(0).truncate().child(program?.name ?? "Agent"))
           .child(div().flex_none().text_color(t[lead.status] ?? t.dim).child(LABEL[lead.status] ?? lead.status))
-          .child(div().flex_1().child(when))
-          .when(others.length > 0, (el) => el.child(div().flex_none().child(`+${others.length}`)))))
+          .child(div().flex_1().child(when))))
+      .when(rows.length > 0, (el) => el.child(this.crewRows(t, id, rows)))
       .when(!lead, (el) => el.child(div().text_size(12).text_color(t.dim).child(c.space ? "No agent" : "Not open")));
   }
 
@@ -299,7 +335,7 @@ export default class WorktreeCards extends View {
       .when(Boolean(project), (el) => el.child(cell("wc-project", project.name, unfold).child(this.avatar(t, project, 20))))
       .children(cards.filter((c) => c.space).map((c) => cell(`wc-${c.space.id}`, c.branch ?? c.space.name, () => this.open(c))
         .when(c.space.active, (el) => el.bg(t.selected))
-        .child(c.agents.length ? this.status(t, c.agents[0].status) : svg(I("branch")).size(12).text_color(t.dim))));
+        .child(c.crew.lead ? this.status(t, c.crew.status) : svg(I("branch")).size(12).text_color(t.dim))));
   }
 
   render(cx) {
@@ -317,9 +353,9 @@ export default class WorktreeCards extends View {
 
     const running = agents(), every = terminals();
     const cards = project
-      ? cardsOf(project, this.trees[project.key]?.list ?? null, ps, this.repos).map((c) => ({ ...c, agents: c.space ? agentsOf(c.space, running, every) : [] }))
+      ? cardsOf(project, this.trees[project.key]?.list ?? null, ps, this.repos).map((c) => ({ ...c, crew: crew(c.space ?? {}, running, every) }))
       : [];
-    setAgentOrder(cards.flatMap((c) => c.agents.map((a) => a.address)));
+    setAgentOrder(cards.flatMap((c) => [c.crew.lead, ...c.crew.rows].filter(Boolean).map((a) => a.address)));
     if (narrow()) return this.rail(t, project, cards);
 
     const state = listed.find((m) => (m.name ?? null) === this.machine)?.layout;
