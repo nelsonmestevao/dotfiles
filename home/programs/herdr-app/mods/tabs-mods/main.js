@@ -1,6 +1,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, focused, run, openOverlay, theme, window, shared, setShared, layout, settings, nextCommand } from "herdr";
+import { spaces, panes, agents, machines, focused, run, openOverlay, theme, window, shared, setShared, layout, settings, nextCommand, exec, home } from "herdr";
+import { TabNames, command } from "./tab-names.js";
 // The space on screen: focused().space names it. A space's `active` flag can name another one
 // (it read the local .dotfiles while a temis space was shown), so it's only the fallback.
 const shownSpace = () => { const id = focused()?.space; return spaces().find(s => s.id === id) ?? spaces().find(s => s.active); };
@@ -17,6 +18,20 @@ function find(node, id) {
 export default class Tabs extends View {
   init(_props, cx) {
     this.pressed = null;
+    // Tabs name themselves (tab-names.js). Looked at now and then, not on each redraw.
+    const names = new TabNames({
+      world: () => ({ spaces: spaces(), agents: agents(), panes: panes(), machines: machines() }),
+      load: () => shared("tab-names") ?? {},
+      save: record => setShared("tab-names", record),
+      now: () => Date.now(),
+      rename: (id, name) => run("tab.rename", { id, name }),
+      ask: async text => {
+        const r = await exec("claude", command(text), { cwd: home() });
+        if (r.code !== 0) throw new Error(r.stderr);
+        return r.stdout;
+      },
+    });
+    cx.timer.every(5000, cx => { cx.spawn(async () => names.check()); });
     this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
     // alt-shift-f/c/g/n (keys.json): show that side panel. c is Changes (tabbed-changes), g the
     // git graph. For files and notes, also ask filetree or tab-notes to take the keyboard (each
