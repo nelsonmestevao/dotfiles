@@ -50,6 +50,11 @@ It never asks. It keeps, and lists, a worktree with work that is not committed
 or not merged, with an agent at work or waiting for you, or that herd runs in.
 Files that git ignores go with their worktree.
 
+It also ends what is left over anywhere on this computer: agents and empty
+shells whose folder is gone, and helpers that were done more than a day ago. It
+leaves one that is at work or waiting for you, that runs a program, whose helpers
+are still needed, or whose parent is at work.
+
 Five commands tell you what is going on, on this computer and on the machines
 hc knows. They change no files, branches or agents:
 
@@ -58,7 +63,8 @@ hc knows. They change no files, branches or agents:
   inbox    The agents that need you: blocked ones first, then failed ones, then
            done ones, the longest wait first. It leaves out done agents you have
            looked at in Herdr, and done helpers, which report to the agent that
-           started them. --all shows those too.
+           started them. --all shows those too. Below them, the pull requests
+           that are ready to merge, of the branches that are open.
   status   Where a branch of this repo stands: its worktree, what is not
            committed, its pull request and checks, its agents, and if --clean
            would remove it. It does not fetch.
@@ -107,7 +113,7 @@ Options:
 Needs from your system:
   git, and herdr-app or hc. gh for --pr. --clean needs hc, and with gh it also
   knows which pull requests are merged. ls, inbox, status, whoami and go need
-  hc, go needs herdr-app too, and status shows pull requests with gh.
+  hc, go needs herdr-app too, and inbox and status find pull requests with gh.
 """
 
 import glob
@@ -367,15 +373,41 @@ def run_in_new_tab(cmd, path, space_id):
 
 # --- Cleaning up -------------------------------------------------------------
 
+def with_details(terminals):
+    """The terminals with what hc get adds: details, and places, the folders each one is in.
+
+    A program can move away from the folder its terminal reports, so places has
+    the folder of both.
+    """
+    with ThreadPoolExecutor(8) as pool:
+        answers = list(pool.map(lambda terminal: try_output("hc", "get", terminal["address"]), terminals))
+    found = []
+    for terminal, (ok, out) in zip(terminals, answers):
+        # A terminal that ended since the listing has no details.
+        details = json.loads(out) if ok else {}
+        running = details.get("foreground") or {}
+        places = []
+        for folder in (terminal.get("cwd"), running.get("cwd")):
+            # Linux adds this to the folder of a program whose folder is gone.
+            folder = (folder or "").removesuffix(" (deleted)")
+            if folder and folder not in places:
+                places.append(folder)
+        found.append({**terminal, "details": details, "places": places})
+    return found
+
 def live_terminals():
     """The live hc terminals of this computer."""
     listing = command_output("hc", "ls", "--json")
     # A terminal on another machine has an address like vps/t7.
-    return [terminal for terminal in json.loads(listing)["terminals"] if "/" not in terminal["address"]]
+    return with_details([terminal for terminal in json.loads(listing)["terminals"] if "/" not in terminal["address"]])
+
+def is_in(terminal, path):
+    """True when the terminal, or the program in it, is in path."""
+    return any(inside(folder, path) for folder in terminal["places"])
 
 def repos_in_use(terminals):
     """The main worktree of each repo with a terminal or a herd worktree, and of the one herd runs in."""
-    folders = [os.getcwd(), *(terminal.get("cwd") for terminal in terminals),
+    folders = [os.getcwd(), *(folder for terminal in terminals for folder in terminal["places"]),
                *glob.glob(os.path.join(WORKTREES, "*", "*"))]
     found = {}
     for folder in dict.fromkeys(folders):
@@ -399,7 +431,7 @@ def fetch_all(repos, remote):
 
 def family(terminals, path):
     """The terminals in path, and all those they started, which end with them. Parents come first."""
-    found = [terminal for terminal in terminals if inside(terminal.get("cwd"), path)]
+    found = [terminal for terminal in terminals if is_in(terminal, path)]
     for parent in found:
         found += [terminal for terminal in terminals
                   if terminal.get("parent") == parent["address"] and terminal not in found]
@@ -428,8 +460,10 @@ def busy_reason(path, trees, terminals, start):
             return "herd runs in one of its terminals"
         if terminal.get("status") in ("working", "blocked", "error"):
             return f"its agent {name} is {terminal['status']}"
-        if not inside(terminal.get("cwd"), path):
+        if not is_in(terminal, path):
             return f"it started {name}, which is in another folder"
+        if not all(inside(folder, path) for folder in terminal["places"]):
+            return f"{name} is in another folder too"
     return None
 
 def merged_pull_request(branch, remote, bases):
@@ -488,6 +522,65 @@ def end_terminals(terminals):
         try_output("hc", "rm", terminal["address"])
     left = {terminal["address"] for terminal in live_terminals()}
     return not any(terminal["address"] in left for terminal in terminals)
+
+HELPER_KEPT = 24 * 60 * 60  # seconds a done helper stays, for its parent to come back to
+
+def leftover_reason(terminal, parent, now):
+    """Why a terminal is of no use to anyone any more, or None. parent is the terminal that started it."""
+    status, details = terminal.get("status"), terminal["details"]
+    if status in ("working", "blocked", "error") or (parent and parent.get("status") == "working"):
+        return None
+    if terminal["places"] and not any(os.path.lexists(folder) for folder in terminal["places"]):
+        # Without a status it is no agent. Then it has to be a shell with nothing running in it.
+        running = (details.get("foreground") or {}).get("pid")
+        if status or (running and running == details.get("pid")):
+            return "its folder is gone"
+    since = details.get("status_ms")
+    if status == "done" and terminal.get("parent") and since and now - since / 1000 > HELPER_KEPT:
+        return f"a helper, done {age(int(now - since / 1000))} ago"
+    return None
+
+def leftovers(terminals, now):
+    """[(terminal, reason)] for the terminals nobody needs. Parents come first."""
+    by_address = {terminal["address"]: terminal for terminal in terminals}
+    found = {}
+    for terminal in terminals:
+        reason = leftover_reason(terminal, by_address.get(terminal.get("parent")), now)
+        if reason and terminal["address"] != os.environ.get("HC_TERMINAL_ID"):
+            found[terminal["address"]] = reason
+    # A terminal takes its children along, so it stays as long as one of them does.
+    while True:
+        needed = {terminal.get("parent") for terminal in terminals if terminal["address"] not in found}
+        if not needed & set(found):
+            break
+        found = {address: reason for address, reason in found.items() if address not in needed}
+
+    def depth(address):
+        parent = by_address[address].get("parent")
+        return 1 + depth(parent) if parent in by_address else 0
+    return [(by_address[address], found[address]) for address in sorted(found, key=depth)]
+
+def end_leftovers(dry_run):
+    """End the terminals nobody needs. Gives back how many went, and how many did not."""
+    found = leftovers(live_terminals(), time.time())
+    if not found:
+        return 0, 0
+    print("\nLeft over")
+    if not dry_run:
+        end_terminals([terminal for terminal, reason in found])
+    left = [] if dry_run else [terminal["address"] for terminal in live_terminals()]
+    failed = 0
+    for terminal, reason in found:
+        title = plain(terminal["details"].get("title") or terminal.get("name") or terminal.get("agent"))
+        what = f"{terminal['address']} ({title}): {reason}"
+        if dry_run:
+            log_info(f"Would end {what}")
+        elif terminal["address"] in left:
+            failure(f"Could not end {what}")
+            failed += 1
+        else:
+            success(f"Ended {what}")
+    return len(found) - failed, failed
 
 def update_default(name, remote, trees, dry_run):
     """Fast-forward the default branch to the remote's. False when that failed."""
@@ -638,23 +731,24 @@ def look_around(machine=None):
         error(f'There is no machine "{machine}". hc knows: {", ".join(["local", *machines])}')
     terminals = [terminal for terminal in listing["terminals"]
                  if not machine or (machine_of(terminal["address"]) or "local") == machine]
+    terminals = with_details(terminals)
     folders = {}
     for terminal in terminals:
-        if terminal.get("cwd"):
-            folders.setdefault(machine_of(terminal["address"]), {})[terminal["cwd"]] = True
-
+        for folder in terminal["places"]:
+            folders.setdefault(machine_of(terminal["address"]), {})[folder] = True
     with ThreadPoolExecutor(8) as pool:
-        details = pool.map(lambda terminal: try_output("hc", "get", terminal["address"]), terminals)
         repos = dict(zip(folders, pool.map(find_repos, folders, folders.values())))
-        # A terminal that ended since the listing has no details.
-        details = [json.loads(out) if ok else {} for ok, out in details]
 
     tabs, attention, now = herdr_tabs(), herdr_attention(), time.time()
     rows = []
-    for terminal, more in zip(terminals, details):
-        address, labels = terminal["address"], more.get("labels") or {}
+    for terminal in terminals:
+        address, more = terminal["address"], terminal["details"]
+        labels = more.get("labels") or {}
         on = machine_of(address)
-        git_dir, top, branch = repos.get(on, {}).get(terminal.get("cwd"), (None, None, None))
+        # Where its program is, when the folder the terminal reports is gone or not in git.
+        known = repos.get(on, {})
+        folder = next((place for place in terminal["places"] if place in known), terminal.get("cwd"))
+        git_dir, top, branch = known.get(folder, (None, None, None))
         space, tab = tabs.get(address) or labeled_tab(terminal, labels)
         # Only agents report a status.
         status, reported = terminal.get("status"), more.get("status") or {}
@@ -675,7 +769,7 @@ def look_around(machine=None):
             "project": project_name(git_dir) if git_dir else None,
             "branch": branch,
             "worktree": top,
-            "folder": terminal.get("cwd"),
+            "folder": folder,
             "space": space,
             "tab": tab,
             "parent": terminal.get("parent"),
@@ -786,12 +880,16 @@ def inbox(args):
                if row["status"] in rank and row["address"] != os.environ.get("HC_TERMINAL_ID")
                and (row["status"] != "done" or args["--all"] or not (row["seen"] or row["parent"]))]
     waiting.sort(key=lambda row: (rank[row["status"]], -(row["age_seconds"] or 0)))
+    ready = ready_pull_requests(of_project(rows, args["--project"]))
     if wants_json(args):
-        print_json({"agents": waiting, "unreachable": away})
+        print_json({"agents": waiting, "ready": ready, "unreachable": away})
         return
     print_table([[row["status"], age(row["age_seconds"]), row["address"], place(row), row["message"] or row["title"]]
                  for row in waiting])
-    if not waiting:
+    if ready:
+        print(("\n" if waiting else "") + "Ready to merge")
+        print_table([[f"#{pr['number']}", place(pr), pr["title"], pr["url"]] for pr in ready], indent="  ")
+    if not waiting and not ready:
         log_info("Nothing needs you")
     warn_away(away)
 
@@ -805,12 +903,46 @@ def checks_result(checks):
         return "pending"
     return "passing" if results else None
 
+PR_FIELDS = ("number,title,url,state,isDraft,reviewDecision,statusCheckRollup,isCrossRepository,"
+             "headRefName,mergeStateStatus")
+
+def is_ready(pr):
+    """True when GitHub would merge a pull request now, and no check is failing or still running."""
+    return (pr.get("state") == "OPEN" and not pr.get("isDraft") and pr.get("mergeStateStatus") == "CLEAN"
+            and checks_result(pr.get("statusCheckRollup")) in (None, "passing"))
+
+def open_pull_requests(machine, folder):
+    """The open pull requests of the repo in folder, or [] when gh can't say."""
+    on = ["hc", "exec", "--on", machine, "--timeout", "20"] if machine else []
+    # gh works on the repo it is run in, and has no option for another one.
+    ok, out = try_output(*on, "sh", "-c", 'cd "$1" && exec gh pr list --limit 50 --json "$2"', "sh", folder, PR_FIELDS)
+    return json.loads(out or "[]") if ok else []
+
+def ready_pull_requests(rows):
+    """The pull requests that can be merged, of the branches that have a terminal open."""
+    branches, folders = {}, {}
+    for row in rows:
+        if row["branch"]:
+            repo = (row["machine"], row["project"])
+            branches.setdefault(repo, {})[row["branch"]] = row
+            folders[repo] = row["worktree"]
+    with ThreadPoolExecutor(8) as pool:
+        answers = list(pool.map(lambda repo: open_pull_requests(repo[0], folders[repo]), folders))
+    ready = []
+    for repo, prs in zip(folders, answers):
+        for pr in prs:
+            row = branches[repo].get(pr.get("headRefName"))
+            if row and is_ready(pr) and not pr.get("isCrossRepository"):
+                ready.append({"number": pr["number"], "title": pr.get("title"), "url": pr.get("url"),
+                              "project": row["project"], "branch": row["branch"], "machine": row["machine"],
+                              "worktree": row["worktree"], "folder": row["folder"]})
+    return ready
+
 def branch_pull_request(branch):
     """The pull request of a branch of this repo, an open one if there is one, or None."""
     if not shutil.which("gh"):
         return None
-    ok, out = try_output("gh", "pr", "list", "--head", branch, "--state", "all", "--json",
-                         "number,title,url,state,isDraft,reviewDecision,statusCheckRollup,isCrossRepository")
+    ok, out = try_output("gh", "pr", "list", "--head", branch, "--state", "all", "--json", PR_FIELDS)
     if not ok:
         log_warn("gh could not look for a pull request")
         return None
@@ -822,7 +954,7 @@ def branch_pull_request(branch):
     return {"number": pr["number"], "title": pr.get("title"), "url": pr.get("url"),
             "state": (pr.get("state") or "").lower() or None, "draft": bool(pr.get("isDraft")),
             "review": (pr.get("reviewDecision") or "").lower() or None,
-            "checks": checks_result(pr.get("statusCheckRollup"))}
+            "checks": checks_result(pr.get("statusCheckRollup")), "ready": is_ready(pr)}
 
 def kept_reason(branch, path, trees, remote, name):
     """Why --clean, run from somewhere else, would keep branch, or None when it would remove it."""
@@ -881,7 +1013,8 @@ def branch_status(branch, remote, args):
         lines.append(["PR", f"#{pr['number']} {pr['title']}"])
         lines.append(["", " · ".join(part for part in (
             "draft" if pr["draft"] else pr["state"], (pr["review"] or "").replace("_", " "),
-            f"checks {pr['checks']}" if pr["checks"] else "no checks", pr["url"]) if part)])
+            f"checks {pr['checks']}" if pr["checks"] else "no checks", "ready to merge" if pr["ready"] else "",
+            pr["url"]) if part)])
     else:
         lines.append(["PR", "none found"])
     lines.append(["Clean", "herd --clean would remove it" if reason is None else f"herd --clean keeps it: {reason}"])
@@ -965,9 +1098,13 @@ def clean(remote, dry_run):
             log_warn(f"Could not fetch {remote}. Going on with the branches fetched before.")
         counts = clean_repo(repo, remote, repo not in offline, dry_run, start)
         gone, kept, failed = gone + counts[0], kept + counts[1], failed + counts[2]
+    ended, stuck = end_leftovers(dry_run)
+    failed += stuck
 
     print()
-    success(f"{'Would remove' if dry_run else 'Removed'} {gone}, kept {kept}" + (f", failed {failed}" if failed else ""))
+    success(f"{'Would remove' if dry_run else 'Removed'} {gone}, kept {kept}"
+            + (f", {'would end' if dry_run else 'ended'} {ended} left over" if ended else "")
+            + (f", failed {failed}" if failed else ""))
     if failed:
         sys.exit(1)
 
@@ -1133,6 +1270,6 @@ def main(args):
 
 
 if __name__ == "__main__":
-    main(parse_args(__doc__, __file__, version="0.5.0"))
+    main(parse_args(__doc__, __file__, version="0.6.0"))
 
 # vim: ft=xonsh

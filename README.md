@@ -304,9 +304,10 @@ these dotfiles set up, is a program here instead: `mode` in
 
 `herd <branch>` opens a Herdr space on a worktree. It also tells you, and your
 agents, what is going on across machines: `herd ls` lists every terminal by
-project and branch, `herd inbox` the agents that need you, `herd status` where a
-branch stands, and `herd whoami` who else works in the same worktree. `herd go`
-shows one in the window. They print JSON when piped. See `herd --help`.
+project and branch, `herd inbox` the agents that need you and the pull requests
+ready to merge, `herd status` where a branch stands, and `herd whoami` who else
+works in the same worktree. `herd go` shows one in the window. They print JSON
+when piped. See `herd --help`.
 
 ```shell
 git clone https://github.com/nelsonmestevao/spells ~/.spells
@@ -823,7 +824,8 @@ Agent skills go in `~/.agents/skills`, which Codex and other agents read. Each
 program links its own there: hc from herdr-core, orca-cli from orca, crit's
 from crit, herd and herd-clean from herd, and the writing, scripting and dependency
 upgrade skills from claude. `/herd-clean` runs `herd --clean` on every machine:
-it removes merged branches with their worktrees and terminals.
+it removes merged branches with their worktrees and terminals, and ends agents
+whose folder is gone and helpers that were done more than a day ago.
 `~/.claude/skills` is a link to that folder, so Claude sees the same skills. On
 the Mac, Herdr.app installs `hc` and Home Manager links its skill.
 `~/.codex/AGENTS.md` links to [`AGENTS.md`](home/programs/codex/AGENTS.md), the

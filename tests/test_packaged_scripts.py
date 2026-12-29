@@ -758,6 +758,62 @@ class PackagedScriptTest(unittest.TestCase):
         self.assertEqual(self.ended(), [])
         self.assertEqual(len(self.branches(project)), 10)
 
+    def left_over(self, address, folder, status='done', hours=0, pid=1, running=1, moved=None, **more):
+        """A terminal for --clean to judge: the program in it is process running, and may have moved to a folder."""
+        self.terminal(address, folder, agent='claude-code' if status else 'zsh',
+                      **({'status': status} if status else {}), **more)
+        details = self.state / 'details'
+        details.mkdir(exist_ok=True)
+        (details / address).write_text(json.dumps(
+            {'address': address, 'pid': pid, 'title': f'title {address}', 'status_ms': (time.time() - hours * 3600) * 1000,
+             'foreground': {'pid': running, 'cwd': str(moved or folder)}}))
+
+    def test_herd_clean_ends_what_nobody_needs(self):
+        gone = self.tmp / 'gone'
+        self.left_over('t1', gone)
+        self.left_over('t2', gone, status=None)
+        self.left_over('t3', gone, status='idle')
+        # A helper with a helper of its own, both done for days.
+        self.left_over('t4', self.tmp, status='idle')
+        self.left_over('t5', self.tmp, hours=50, parent='t4')
+        self.left_over('t6', self.tmp, hours=60, parent='t5')
+
+        out = self.run_it('herd', '--clean', '--dry-run')
+        self.assertIn('Would end t1 (title t1): its folder is gone', out)
+        self.assertIn('Would end t5 (title t5): a helper, done 2d ago', out)
+        self.assertEqual(self.ended(), [])
+        self.assertIn('ended 5 left over', self.run_it('herd', '--clean'))
+        self.assertEqual(sorted(self.ended()), ['t1', 't2', 't3', 't5', 't6'])
+        self.assertLess(self.ended().index('t6'), self.ended().index('t5'))
+
+    def test_herd_clean_leaves_what_someone_may_need(self):
+        gone = self.tmp / 'gone'
+        self.left_over('t1', gone, status='working')
+        self.left_over('t2', gone, status='blocked')
+        self.left_over('t3', gone, status=None, running=2)  # a shell that runs a server
+        self.left_over('t4', gone, moved=self.tmp)  # an agent that went on somewhere else
+        self.left_over('t5', gone)  # its helper is at work
+        self.left_over('t6', self.tmp, status='working', parent='t5')
+        self.left_over('t7', self.tmp, hours=2, parent='t4')  # its parent may come back to it
+        self.left_over('t8', self.tmp, hours=50, parent='t1')  # its parent is at work
+        self.left_over('t9', self.tmp, hours=50)  # not a helper
+        self.left_over('t10', gone)  # herd runs in it
+        self.env['HC_TERMINAL_ID'] = 't10'
+        self.assertNotIn('left over', self.run_it('herd', '--clean').lower())
+        self.assertEqual(self.ended(), [])
+
+    def test_herd_clean_keeps_a_worktree_whose_agent_is_elsewhere_too(self):
+        project = self.herd_repo()
+        for name in ('moved', 'visited'):
+            self.add_branch(project, name, name)
+            self.land(project, name, 'squash')
+        self.left_over('t1', self.worktree('moved'), moved=project)
+        self.left_over('t2', project, moved=self.worktree('visited'))
+        out = self.run_it('herd', '--clean')
+        self.assertIn('moved: t1 is in another folder too', out)
+        self.assertIn('visited: t2 is in another folder too', out)
+        self.assertEqual(self.ended(), [])
+
     def test_herd_clean_keeps_the_worktree_of_its_own_terminal(self):
         project = self.herd_repo()
         self.add_branch(project, 'mine', 'mine')
@@ -942,6 +998,27 @@ class PackagedScriptTest(unittest.TestCase):
         # An agent that asks is not in its own list.
         self.env['HC_TERMINAL_ID'] = 't3'
         self.assertEqual(self.addresses('inbox', key='agents'), ['t4', 't2', 't1', 't8'])
+
+    def test_herd_inbox_lists_pull_requests_ready_to_merge(self):
+        project = self.herd_repo()
+        self.git('switch', '--quiet', 'feature', cwd=project)
+        self.terminal('t1', project, agent='zsh')
+        good = {'number': 7, 'title': 'Feature', 'url': 'u', 'state': 'OPEN', 'isDraft': False, 'headRefName': 'feature',
+                'isCrossRepository': False, 'mergeStateStatus': 'CLEAN', 'statusCheckRollup': [{'conclusion': 'SUCCESS'}]}
+        for changes, ready in (({}, [7]), ({'statusCheckRollup': []}, [7]), ({'isDraft': True}, []),
+                               ({'mergeStateStatus': 'BLOCKED'}, []), ({'headRefName': 'other'}, []),
+                               ({'isCrossRepository': True}, []), ({'statusCheckRollup': [{'state': 'FAILURE'}]}, [])):
+            with self.subTest(changes):
+                (self.state / 'gh-prs.json').write_text(json.dumps([{**good, **changes}]))
+                self.assertEqual([pr['number'] for pr in self.herd_json('inbox')['ready']], ready)
+        (self.state / 'gh-prs.json').write_text(json.dumps([good]))
+        self.assertIn('#7', self.herd_in_terminal('inbox'))
+
+    def test_herd_ls_follows_an_agent_that_moved(self):
+        project = self.herd_repo()
+        self.left_over('t1', self.tmp / 'gone', moved=project)
+        row = self.herd_json('ls')['terminals'][0]
+        self.assertEqual((row['project'], row['folder']), ('project', str(project)))
 
     def test_herd_inbox_says_when_it_is_empty(self):
         self.assertIn('Nothing needs you', self.herd_in_terminal('inbox'))

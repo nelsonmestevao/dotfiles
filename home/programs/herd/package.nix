@@ -4,7 +4,7 @@ let
 in
 mkXonshPackage {
   pname = "herd";
-  version = "0.5.0";
+  version = "0.6.0";
 
   scripts.herd = ./herd.xsh;
 

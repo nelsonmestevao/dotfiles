@@ -16,7 +16,7 @@ herd joins what hc, Herdr, git and gh each know. These four only look, and print
 ```sh
 herd whoami                 # your terminal, tab and branch, `others` in this worktree, your `helpers`
 herd ls --agents            # every agent; also --status=, --project=, --machine= ("local" is this computer)
-herd inbox                  # agents that need the user, the most urgent first
+herd inbox                  # agents that need the user, most urgent first, and `ready`: pull requests to merge
 herd status [<branch>]      # worktree, changes, pull request, checks, agents, and if herd --clean would take it
 ```
 
@@ -30,4 +30,4 @@ These change what the user sees or has. Run them only when the user asks:
 
 - `herd <branch>` opens a space on a worktree for the branch, and makes both if needed. `herd --pr=<pr>` does it for a pull request.
 - `herd go <address, name or branch>` moves the window to that terminal.
-- `herd --done` and `herd --clean` remove worktrees and branches.
+- `herd --done` and `herd --clean` remove worktrees and branches, and `--clean` ends terminals nobody needs.
