@@ -90,6 +90,25 @@ export function projectsOf(spaces, panes, repos, machine) {
   return { projects: [...byKey.values()], pending };
 }
 
+// The projects in the order they were dragged into, `saved` being their keys. New
+// ones come last, in Herdr's order.
+export function ordered(projects, saved) {
+  const place = (p) => (saved.includes(p.key) ? saved.indexOf(p.key) : saved.length);
+  return [...projects].sort((a, b) => place(a) - place(b));
+}
+
+// The keys to save once `from` is dropped on `to`: it takes that place, and the
+// rest move up or down. `keys` are the projects listed now. Those that aren't,
+// closed for now or not loaded yet, keep their place for when they're back.
+export function moved(saved, keys, from, to) {
+  const all = [...saved, ...keys.filter((k) => !saved.includes(k))];
+  const at = all.indexOf(to);
+  if (from === to || at < 0 || !all.includes(from)) return all;
+  const rest = all.filter((k) => k !== from);
+  rest.splice(at, 0, from);
+  return rest;
+}
+
 // A project's cards: one per open space, then the checkouts no space is in.
 // `trees`: parseWorktrees(), null until read. The order only changes when a
 // space opens, closes or moves, never with what its agents do. `linked`: git
@@ -107,6 +126,18 @@ export function cardsOf(project, trees, panes, repos) {
   for (const c of open) c.shared = open.some((o) => o !== c && o.path === c.path);
   const rest = (trees ?? []).filter((t) => !open.some((c) => c.path === t.path)).map((t) => ({ ...t, linked: !t.main, gone: false, space: null, shared: false }));
   return [open, rest].flatMap((list) => list.sort((a, b) => b.main - a.main));
+}
+
+// Where to go when the worktree at `path` is removed, so its project stays on
+// screen: the project's other open spaces, the cards below it first, then those
+// above, the nearest first. `main` is the checkout to open when there are none.
+export function nextTo(cards, path) {
+  const at = cards.findIndex((c) => c.path === path);
+  const near = [...cards.slice(at + 1), ...cards.slice(0, Math.max(at, 0)).reverse()];
+  return {
+    next: near.filter((c) => c.space && c.path !== path).map((c) => c.space.id),
+    main: cards.find((c) => c.main)?.path ?? null,
+  };
 }
 
 // A space's agents: `lead`, the most urgent; `rows`, the lead's sub-agents, then

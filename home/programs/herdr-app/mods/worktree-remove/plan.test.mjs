@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { busyAgents, files, inspect, losses, remove, riskier } from "./plan.js";
+import { afterwards, busyAgents, files, inspect, losses, remove, riskier } from "./plan.js";
 
 const env = {
   ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null",
@@ -185,4 +185,17 @@ test("a folder git can't read is an error, not a clean worktree", async (t) => {
   const r = await repo(t);
   rmSync(join(r.wt, ".git"));
   await assert.rejects(inspect(git, r.wt, r.common));
+});
+
+test("removing the shown worktree stays in its project", () => {
+  const p = { shown: "a", next: ["b", "c"], main: "/app", machine: null };
+  assert.deepEqual(afterwards(p, ["a"], ["a", "b", "c", "x"]), ["space.select", { id: "b" }]);
+  // b was closed since the popup opened.
+  assert.deepEqual(afterwards(p, ["a"], ["a", "c", "x"]), ["space.select", { id: "c" }]);
+  assert.deepEqual(afterwards({ ...p, next: [] }, ["a"], ["a", "x"]), ["space.new", { folder: "/app" }]);
+  assert.deepEqual(afterwards({ ...p, next: [], machine: "temis" }, ["a"], ["a"]), ["space.new", { folder: "/app", machine: "temis" }]);
+  assert.equal(afterwards({ ...p, next: [], main: null }, ["a"], ["a"]), null);
+  // Another space is on screen: leave it there.
+  assert.equal(afterwards({ ...p, shown: "x" }, ["a"], ["a", "b", "x"]), null);
+  assert.equal(afterwards(p, [], ["b"]), null);
 });

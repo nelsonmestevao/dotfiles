@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { age, cardsOf, crew, doing, foldRows, lookCommand, parseLook, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
+import { age, cardsOf, crew, doing, foldRows, lookCommand, moved, nextTo, ordered, parseLook, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
 
 const space = (id, folder, more = {}) => ({ id, name: id, folder, machine: null, branch: null, status: null, tabs: [{ id: `${id}-tab` }], ...more });
 const repo = (top, main = "/code/app") => ({ repo: `${main}/.git`, name: "app", top });
@@ -48,6 +48,28 @@ test("projects: one per repo on the machine, spaces outside git on their own", (
     [at("/code/app/.git"), "app", ["main", "wt"]],
   ]);
   assert.deepEqual(projectsOf(spaces, [], repos, "temis").projects.map((p) => p.key), [at("/code/app/.git", "temis")]);
+});
+
+test("projects keep the order they were dragged into, new ones last", () => {
+  const projects = ["a", "b", "c", "d"].map((key) => ({ key }));
+  const keys = (saved) => ordered(projects, saved).map((p) => p.key);
+  assert.deepEqual(keys([]), ["a", "b", "c", "d"]);
+  assert.deepEqual(keys(["c", "gone", "a"]), ["c", "a", "b", "d"]);
+  // Down, then up: the dragged one takes the place of the one it's dropped on.
+  assert.deepEqual(keys(moved([], keys([]), "a", "c")), ["b", "c", "a", "d"]);
+  assert.deepEqual(keys(moved([], keys([]), "d", "b")), ["a", "d", "b", "c"]);
+  // One that isn't open now keeps its place.
+  assert.deepEqual(moved(["a", "gone", "b"], ["a", "b", "c"], "c", "a"), ["c", "a", "gone", "b"]);
+  assert.deepEqual(moved(["b", "a"], ["b", "a"], "a", "a"), ["b", "a"]);
+});
+
+test("after a removal: the open card below, then the ones above, never the same worktree", () => {
+  const card = (path, id, main = false) => ({ path, main, space: id ? { id } : null });
+  const cards = [card("/app", "main", true), card("/a", "a"), card("/b", "b"), card("/b", "b2"), card("/c", "c"), card("/d", null)];
+  assert.deepEqual(nextTo(cards, "/b"), { next: ["c", "a", "main"], main: "/app" });
+  assert.deepEqual(nextTo(cards, "/c").next, ["b2", "b", "a", "main"]);
+  assert.deepEqual(nextTo([card("/app", null, true), card("/a", "a")], "/a"), { next: [], main: "/app" });
+  assert.deepEqual(nextTo([card("/a", "a")], "/a"), { next: [], main: null });
 });
 
 test("a space git hasn't answered for yet is pending, not a project", () => {

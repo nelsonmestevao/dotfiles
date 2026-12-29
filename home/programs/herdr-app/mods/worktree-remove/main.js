@@ -3,12 +3,14 @@
 // submodules' commits. With nothing to lose, Enter removes the worktree; else
 // only a click on the red button does. It looks again right before removing,
 // and closes the spaces there only if nothing new turned up. The branch stays
-// unless you tick its box. Props: { machine, path, repo, project, logo, spaces }.
+// unless you tick its box. When the shown space
+// goes, it shows another of the project first. Props: { machine, path, repo,
+// project, logo, spaces, shown, next, main }.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, props, closeOverlay, theme, spaces, agents, terminals, run, notify, setShared } from "herdr";
-import { busyAgents, inspect, losses, remove, riskier } from "./plan.js";
+import { afterwards, busyAgents, inspect, losses, remove, riskier } from "./plan.js";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 const SHOWN = 5; // files listed before "and N more"
@@ -83,7 +85,11 @@ export default class WorktreeRemove extends View {
         this.found = now;
         if (worse) throw new Error("Something changed since you opened this. Look again before you remove it.");
         // Terminals first, so nothing writes in the folder while git deletes it.
-        for (const s of this.inside().open) run("space.close", { id: s.id, confirmed: true });
+        const open = this.inside().open;
+        // Before they close, or Herdr would show a space of another project.
+        const then = afterwards(p, open.map((s) => s.id), spaces().map((s) => s.id));
+        if (then) run(...then);
+        for (const s of open) run("space.close", { id: s.id, confirmed: true });
         const kept = await remove(git, p.path, p.repo, now, this.deleteBranch);
         const name = now.branch ?? tilde(p.path);
         const body = kept ? `The branch is still there: ${kept}` : !now.branch ? undefined : this.deleteBranch ? "The branch is gone too." : "The branch is still there.";

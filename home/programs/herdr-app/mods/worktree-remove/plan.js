@@ -133,3 +133,13 @@ export async function remove(git, path, repo, found, deleteBranch) {
   const r = await git(repo, ["branch", "-D", found.branch]);
   return r.ok ? null : r.err || "git branch failed.";
 }
+
+// The command that keeps the project on screen when the shown space is one of
+// `closing`: show the nearest space of the project that is still `open`, or else
+// open its main checkout. Null when there's nothing to do.
+export function afterwards({ shown, next, main, machine }, closing, open) {
+  if (!closing.includes(shown)) return null;
+  const id = (next ?? []).find((s) => open.includes(s) && !closing.includes(s));
+  if (id) return ["space.select", { id }];
+  return main ? ["space.new", { folder: main, ...(machine ? { machine } : {}) }] : null;
+}

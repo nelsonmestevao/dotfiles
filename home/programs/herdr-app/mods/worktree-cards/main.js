@@ -5,12 +5,13 @@
 // started have a row each: click one to look at it. Click a card to show its space,
 // right-click for its menu. Worktrees no space is in come last, dimmed; a click
 // opens one. The trash on a hovered card opens the worktree-remove popup. The
-// line follows the shown space, however you got there.
+// line follows the shown space, however you got there. Drag a project in its list
+// to move it; each machine keeps its own order.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, agents, terminals, focused, run, exec, theme, shared, setAgentOrder, openOverlay, window, layout, props } from "herdr";
-import { age, cardsOf, crew, doing, foldRows, lookCommand, parseLook, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
+import { age, cardsOf, crew, doing, foldRows, lookCommand, moved, nextTo, ordered, parseLook, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
 import { logo } from "./pictures.js";
 import { cardMenu, openRemove } from "./menu.js";
 
@@ -59,6 +60,9 @@ export default class WorktreeCards extends View {
     this.logos = {}; // project key -> picture path, null: none
     this.machine = null;
     this.picked = JSON.parse(localStorage.getItem("picked") ?? "{}"); // machine -> project key
+    this.order = JSON.parse(localStorage.getItem("order") ?? "{}"); // machine -> project keys, as dragged
+    this.pressed = null; // the key of the project being dragged
+    this.over = null; // and of the one it's over
     this.followed = null; // the shown space and its project, once followed
     this.unfolded = new Set(); // cards showing every agent row
     this.hover = null; // the card under the pointer
@@ -226,6 +230,14 @@ export default class WorktreeCards extends View {
       .child(svg(I("plus")).size(13).flex_none()).child(label);
   }
 
+  // Only a plus, like the trash on a card: its tooltip says what it does.
+  newWorktree(t, project) {
+    return h_flex().flex_none().px(8).child(div().id("wc-new-worktree").flex_none().p(3).rounded(5).text_color(t.dim).cursor_pointer().tooltip("New worktree")
+      .hover((s) => s.bg(t.hover).text_color(t.ansi2))
+      .on_click(() => openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: { space: project.spaces[0].id, action: "new" } }))
+      .child(svg(I("plus")).size(13)));
+  }
+
   machineList(t, all, listed) {
     return listed.map((m) => this.option(t, `wc-m-${m.name ?? "local"}`, m.name === this.machine, () => (this.machine = m.name))
       .child(svg(I(m.name ? "server" : "monitor")).size(15).flex_none().text_color(t.muted))
@@ -234,13 +246,40 @@ export default class WorktreeCards extends View {
       .child(this.status(t, urgent(all.filter((s) => (s.machine ?? null) === m.name).map((s) => s.status)))));
   }
 
+  move(keys, from, to) {
+    const m = this.machine ?? "";
+    this.order[m] = moved(this.order[m] ?? [], keys, from, to);
+    localStorage.setItem("order", JSON.stringify(this.order));
+  }
+
+  letGo(cx) {
+    if (this.pressed === null) return;
+    this.pressed = this.over = null;
+    cx.notify();
+  }
+
   newSpace() {
     run("space.new", this.machine ? { machine: this.machine } : {});
   }
 
   projectList(t, projects, project) {
+    const keys = projects.map((p) => p.key), from = keys.indexOf(this.pressed);
     return [
-      ...projects.map((p) => this.option(t, `wc-p-${p.key}`, p.key === project?.key, () => this.pick(this.machine, p.key))
+      ...projects.map((p, i) => this.option(t, `wc-p-${p.key}`, p.key === project?.key, () => this.pick(this.machine, p.key)).relative()
+        .when(from === i && this.over !== p.key, (el) => el.opacity(0.5))
+        .when(from >= 0 && from !== i && this.over === p.key, (el) => el.child(
+          div().absolute().left(0).right(0).h(2).bg(t.accent).when(from < i, (line) => line.bottom(0)).when(from > i, (line) => line.top(0))))
+        .on_mouse_down("left", () => (this.pressed = this.over = p.key))
+        .on_mouse_move((_e, cx) => {
+          if (this.pressed === null || this.over === p.key) return;
+          this.over = p.key;
+          cx.notify();
+        })
+        // Let go where it was pressed is a click, which picks the project.
+        .on_mouse_up("left", (_e, cx) => {
+          if (keys.includes(this.pressed) && this.pressed !== p.key) this.move(keys, this.pressed, p.key);
+          this.letGo(cx);
+        })
         .child(this.avatar(t, p, 20))
         .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(p.name))
         .when(p.spaces.length > 1, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(String(p.spaces.length))))
@@ -260,6 +299,7 @@ export default class WorktreeCards extends View {
     return {
       space: c.space?.id ?? null, git: Boolean(project.repo), linked: c.linked, machine: this.machine, path: c.path,
       repo: project.repo, project: project.name, logo: this.logos[project.key] ?? null, spaces: here.map((s) => s.id),
+      shown: this.shown ?? null, ...nextTo(this.cards, c.path),
     };
   }
 
@@ -363,7 +403,8 @@ export default class WorktreeCards extends View {
     this.follow(all, ps);
     this.findRepos(all.filter((s) => s.id === this.shown || (s.machine ?? null) === this.machine).map((s) => whereOf(s, ps)), cx);
 
-    const { projects, pending } = projectsOf(all, ps, this.repos, this.machine);
+    const { projects: found, pending } = projectsOf(all, ps, this.repos, this.machine);
+    const projects = ordered(found, this.order[this.machine ?? ""] ?? []);
     this.findLogos(projects, cx);
     // While git still answers, wait for the picked one rather than flash another.
     const project = projects.find((p) => p.key === this.picked[this.machine ?? ""]) ?? (pending ? null : projects[0]) ?? null;
@@ -373,6 +414,7 @@ export default class WorktreeCards extends View {
     const cards = project
       ? cardsOf(project, this.trees[project.key]?.list ?? null, ps, this.repos).map((c) => ({ ...c, crew: crew(c.space ?? {}, running, every) }))
       : [];
+    this.cards = cards;
     setAgentOrder(cards.flatMap((c) => [c.crew.lead, ...c.crew.rows].filter(Boolean).map((a) => a.address)));
     if (narrow()) return this.rail(t, project, cards);
 
@@ -389,11 +431,12 @@ export default class WorktreeCards extends View {
             ...(offline ? [note(`${machineName(this.machine)} is offline.`)] : []),
             ...cards.map((c) => this.card(t, project, c)),
             ...(!project && !offline ? [loading ? note("Loading…") : this.action(t, "wc-new-space", "New space", () => this.newSpace())] : []),
-            ...(project?.repo && !offline ? [this.action(t, "wc-new-worktree", "New worktree", () =>
-              openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: { space: project.spaces[0].id, action: "new" } }))] : []),
+            ...(project?.repo && !offline ? [this.newWorktree(t, project)] : []),
           ];
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
       .child(this.line(t, project, elsewhere, offline ? "Offline" : loading ? "Loading…" : "No projects"))
-      .child(v_flex().flex_1().min_h(0).px(8).pb(12).gap(this.picking ? 2 : 7).overflow_y_scrollbar().children(body));
+      // Let go beside the list, or outside it, moves nothing.
+      .child(v_flex().id("wc-body").on_mouse_up("left", (_e, cx) => this.letGo(cx)).on_hover((h, cx) => h || this.letGo(cx))
+        .flex_1().min_h(0).px(8).pb(12).gap(this.picking ? 2 : 7).overflow_y_scrollbar().children(body));
   }
 }

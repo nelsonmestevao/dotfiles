@@ -6,9 +6,9 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, theme, openOverlay, closeOverlay } from "herdr";
 
-export function openRemove({ machine, path, repo, project, logo, spaces }) {
+export function openRemove({ machine, path, repo, project, logo, spaces, shown, next, main }) {
   // Modal: a click beside it shouldn't close it halfway through. No height: it's as tall as what it says.
-  openOverlay({ mod: "worktree-remove", kind: "dialog", modal: true, width: 460, props: { machine, path, repo, project, logo, spaces } });
+  openOverlay({ mod: "worktree-remove", kind: "dialog", modal: true, width: 460, props: { machine, path, repo, project, logo, spaces, shown, next, main } });
 }
 
 function items(c) {
