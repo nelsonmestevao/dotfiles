@@ -10,8 +10,8 @@
 let
   # Every folder in mods/ is copied, and every file in layouts/ is linked into
   # ~/.config/herdr-app/layouts, so deleting one is enough to drop it.
-  # main-mods and most mods are mine. call, chat, pasture, threads and the
-  # t4-* mods come from herdrdev/herdr-layout-examples (Apache-2.0).
+  # main-mods, worktrees and most mods are mine. call, chat, pasture, threads
+  # and the t4-* mods come from herdrdev/herdr-layout-examples (Apache-2.0).
   # ctrl-shift-l cycles the layouts.
   mods = lib.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./mods));
   layouts = lib.attrNames (builtins.readDir ./layouts);

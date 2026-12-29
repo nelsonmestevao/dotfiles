@@ -1,0 +1,312 @@
+// Worktree cards: the sidebar of the `worktrees` layout. One line picks a
+// machine (the icon) and one of its projects (with its logo). Below it, a card
+// per worktree: its branch, what its agent is doing, and whether that agent is
+// working, needs you, is done or idle. Click a card to show its space,
+// right-click for the space menu. Worktrees no space is in come last, dimmed;
+// a click opens one. The line follows the shown space, however you got there.
+
+import { View, div, svg, image } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { spaces, machines, panes, agents, terminals, run, exec, theme, shared, setAgentOrder, openOverlay, window, layout } from "herdr";
+import { age, agentsOf, cardsOf, doing, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
+import { logo } from "./pictures.js";
+
+const I = (name) => `mods/workspace-chrome/${name}.svg`;
+const LABEL = { working: "working", blocked: "needs you", done: "done", idle: "idle" };
+// How often to look again, while the window is in front: for worktrees made or
+// removed outside Herdr, and for folders git had no answer for.
+const TREES_EVERY = 20e3;
+const NO_REPO_EVERY = 60e3;
+// The same avatar colors as every mod that draws them.
+const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
+
+function find(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+// The sidebar's rail goes by its width, as in Herdr's own sidebar mods.
+const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
+const machineName = (m) => m ?? "This computer";
+const base = (path) => path.replace(/\/+$/, "").split("/").pop();
+
+export default class WorktreeCards extends View {
+  init(_props, cx) {
+    this.repos = {}; // whereOf() -> { repo, name, top }, null: not in git
+    this.asked = {}; // whereOf() -> when git was last asked
+    this.trees = {}; // project key -> { list, at, sig }
+    this.reading = new Set(); // project keys whose worktrees are being read
+    this.logos = {}; // project key -> picture path, null: none
+    this.machine = null;
+    this.picked = JSON.parse(localStorage.getItem("picked") ?? "{}"); // machine -> project key
+    this.followed = null; // the shown space and its project, once followed
+    this.picking = null; // "machine" or "project": the list open under the line
+    cx.timer.every(20000, (cx) => cx.notify());
+  }
+
+  // Asks git about folders it hasn't seen, and again now and then about those
+  // outside a repo.
+  findRepos(wheres, cx) {
+    const now = Date.now(), front = window()?.active;
+    const due = [...new Set(wheres)].filter((k) => (k in this.asked ? front && this.repos[k] === null && now - this.asked[k] > NO_REPO_EVERY : true));
+    if (!due.length) return;
+    for (const k of due) this.asked[k] = now;
+    cx.spawn(async (cx) => {
+      await Promise.all(due.map(async (k) => {
+        this.repos[k] = await this.repoAt(k);
+      }));
+      cx.notify();
+    });
+  }
+
+  async repoAt(key) {
+    const [on, cwd] = JSON.parse(key);
+    if (!cwd) return null;
+    try {
+      const r = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd, on });
+      const [top, repo] = r.stdout.trim().split("\n");
+      if (r.code !== 0 || !repo) return null;
+      const name = repo.endsWith("/.git") ? base(repo.slice(0, -5)) : base(repo).replace(/\.git$/, "");
+      return { repo, name, top };
+    } catch {
+      return null; // the folder is gone, or the machine is away
+    }
+  }
+
+  // Reads the project's worktrees when its spaces change, and now and then.
+  readTrees(project, cx) {
+    const { key, repo, machine } = project;
+    if (!repo || this.reading.has(key)) return;
+    const sig = project.spaces.map((s) => s.id).join();
+    const last = this.trees[key];
+    if (last && last.sig === sig && !(window()?.active && Date.now() - last.at > TREES_EVERY)) return;
+    this.reading.add(key);
+    cx.spawn(async (cx) => {
+      const r = await exec("git", ["worktree", "list", "--porcelain"], { cwd: repo, on: machine }).catch(() => ({ code: 1 }));
+      // No answer: keep the list it had.
+      this.trees[key] = { list: r.code === 0 ? parseWorktrees(r.stdout) : (last?.list ?? null), at: Date.now(), sig };
+      this.reading.delete(key);
+      cx.notify();
+    });
+  }
+
+  findLogos(projects, cx) {
+    for (const p of projects) {
+      if (!p.repo || p.key in this.logos) continue;
+      this.logos[p.key] = null;
+      cx.spawn(async (cx) => {
+        this.logos[p.key] = await logo(p.repo, p.machine);
+        if (this.logos[p.key]) cx.notify();
+      });
+    }
+  }
+
+  // Shows the machine and project of the shown space when that changes (a
+  // click, a key, a notification). Picking another here holds until then.
+  follow(all, ps) {
+    const s = all.find((s) => s.active);
+    if (!s) return;
+    const machine = s.machine ?? null;
+    const { projects } = projectsOf([s], ps, this.repos, machine);
+    if (!projects.length) {
+      // Its git isn't known yet; the machine is.
+      if (this.followed === null) this.machine = machine;
+      return;
+    }
+    const mark = JSON.stringify([s.id, projects[0].key]);
+    if (this.followed === mark) return;
+    this.followed = mark;
+    this.machine = machine;
+    this.pick(machine, projects[0].key);
+  }
+
+  pick(machine, key) {
+    const m = machine ?? "";
+    if (this.picked[m] === key) return;
+    this.picked[m] = key;
+    localStorage.setItem("picked", JSON.stringify(this.picked));
+  }
+
+  status(t, status) {
+    if (status === "working") return svg(I("spinner")).size(14).flex_none().text_color(t.working).spin(900);
+    if (status === "blocked") return svg("mods/worktree-cards/question.svg").size(15).flex_none().text_color(t.blocked);
+    if (status === "done") return svg(I("circle-check")).size(15).flex_none().text_color(t.done);
+    if (status === "idle") return div().size(11).mx(2).flex_none().rounded(6).border(1.5).border_color(t.idle ?? t.dim);
+    return div().size(15).flex_none();
+  }
+
+  // The project's logo, or its first letter where there is none.
+  avatar(t, project, size) {
+    const pic = this.logos[project.key];
+    if (pic) return image(pic).size(size).flex_none().rounded(5);
+    const color = (shared("space.colors") ?? {})[project.spaces[0].id] ?? "ansi6";
+    return h_flex().size(size).flex_none().rounded(5).items_center().justify_center()
+      .bg(color.startsWith("#") ? color : (MARK[color] ?? t[color]))
+      .text_size(size * 0.58).font_bold().text_color("#ffffff")
+      .child([...project.name][0]?.toUpperCase() ?? "?");
+  }
+
+  toggle(what) {
+    return (_e, cx) => {
+      this.picking = this.picking === what ? null : what;
+      cx.notify();
+    };
+  }
+
+  // The line on top: the machine's icon, then the project.
+  line(t, project, elsewhere, empty) {
+    const button = (id, what) => h_flex().id(id).h(36).px(9).gap(6).flex_none().items_center().rounded(8).border(1)
+      .border_color(this.picking === what ? t.accent : t.border).bg(t.surface).cursor_pointer()
+      .hover((s) => s.bg(t.hover)).on_click(this.toggle(what));
+    const chevron = (what) => svg(I(this.picking === what ? "chevron-down" : "chevron-right")).size(11).flex_none().text_color(t.dim);
+    return h_flex().flex_none().px(8).pt(4).pb(8).gap(6).items_center()
+      .child(button("wc-machine", "machine").relative()
+        .tooltip(elsewhere ? `${machineName(this.machine)}: an agent on another machine needs you` : machineName(this.machine))
+        .child(svg(I(this.machine ? "server" : "monitor")).size(16).flex_none().text_color(t.foreground))
+        .child(chevron("machine"))
+        .when(elsewhere, (el) => el.child(div().absolute().top(4).right(4).size(7).rounded(4).bg(t.blocked))))
+      .child(button("wc-project", "project").flex_1().min_w(0).gap(8)
+        .when(Boolean(project), (el) => el.child(this.avatar(t, project, 20)))
+        .child(div().flex_1().min_w(0).truncate().font_medium().text_color(project ? t.foreground : t.dim).child(project?.name ?? empty))
+        .when(Boolean(this.machine), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(this.machine)))
+        .child(chevron("project")));
+  }
+
+  option(t, id, on, onClick) {
+    return h_flex().id(id).h(34).px(10).gap(9).flex_none().items_center().rounded(8).cursor_pointer()
+      .when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .on_click((_e, cx) => {
+        this.picking = null;
+        onClick();
+        cx.notify();
+      });
+  }
+
+  action(t, id, label, onClick) {
+    return h_flex().id(id).h(32).px(10).gap(8).flex_none().items_center().rounded(8).text_size(12).text_color(t.dim).cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click((_e, cx) => {
+        this.picking = null;
+        onClick();
+        cx.notify();
+      })
+      .child(svg(I("plus")).size(13).flex_none()).child(label);
+  }
+
+  machineList(t, all, listed) {
+    return listed.map((m) => this.option(t, `wc-m-${m.name ?? "local"}`, m.name === this.machine, () => (this.machine = m.name))
+      .child(svg(I(m.name ? "server" : "monitor")).size(15).flex_none().text_color(t.muted))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(machineName(m.name)))
+      .when(m.layout !== "ready", (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(m.layout === "loading" ? "loading" : "offline")))
+      .child(this.status(t, urgent(all.filter((s) => (s.machine ?? null) === m.name).map((s) => s.status)))));
+  }
+
+  newSpace() {
+    run("space.new", this.machine ? { machine: this.machine } : {});
+  }
+
+  projectList(t, projects, project) {
+    return [
+      ...projects.map((p) => this.option(t, `wc-p-${p.key}`, p.key === project?.key, () => this.pick(this.machine, p.key))
+        .child(this.avatar(t, p, 20))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(p.name))
+        .when(p.spaces.length > 1, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(String(p.spaces.length))))
+        .child(this.status(t, urgent(p.spaces.map((s) => s.status))))),
+      this.action(t, "wc-new-space", "New space", () => this.newSpace()),
+    ];
+  }
+
+  open(c) {
+    if (c.space) run("space.select", { id: c.space.id });
+    else run("space.new", { folder: c.path, ...(this.machine ? { machine: this.machine } : {}) });
+  }
+
+  card(t, project, c) {
+    const [lead, ...others] = c.agents;
+    const on = Boolean(c.space?.active);
+    const tab = c.space?.tabs.find((x) => x.id === lead?.tab);
+    // Outside git there's no branch, and a detached checkout has only its folder.
+    const name = c.branch ?? (project.repo ? `${base(c.path)} (detached)` : project.name);
+    const title = c.shared ? `${name} · ${c.space.name}` : name;
+    const program = lead?.program;
+    const when = lead ? age(lead.status === "working" ? tab?.working_since : tab?.changed_at) : "";
+    return v_flex().id(`wc-${c.space?.id ?? c.path}`).flex_none().px(11).py(9).gap(5).rounded(9).border(1).cursor_pointer()
+      .border_color(on ? t.accent : t.border).bg(on ? t.selected : t.surface)
+      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .when(!c.space, (el) => el.opacity(0.55))
+      .tooltip(title)
+      .on_click(() => this.open(c))
+      .when(Boolean(c.space), (el) => el.on_mouse_down("right", () =>
+        openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: c.space.id } } })))
+      .child(h_flex().gap(7).items_center()
+        .child(svg(I(project.repo ? "branch" : "folder")).size(13).flex_none().text_color(t.dim))
+        .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(title))
+        .child(this.status(t, lead?.status)))
+      .when(Boolean(lead), (el) => el
+        .child(div().truncate().text_size(12.5).text_color(t.muted).child(doing(lead) ?? "No task title yet"))
+        .child(h_flex().gap(6).items_center().text_size(11.5).text_color(t.dim)
+          .when(Boolean(program?.icon), (el) => el.child(program.tint ? svg(program.icon).size(13).flex_none().text_color(t.muted) : image(program.icon).size(13).flex_none()))
+          .child(div().min_w(0).truncate().child(program?.name ?? "Agent"))
+          .child(div().flex_none().text_color(t[lead.status] ?? t.dim).child(LABEL[lead.status] ?? lead.status))
+          .child(div().flex_1().child(when))
+          .when(others.length > 0, (el) => el.child(div().flex_none().child(`+${others.length}`)))))
+      .when(!lead, (el) => el.child(div().text_size(12).text_color(t.dim).child(c.space ? "No agent" : "Not open")));
+  }
+
+  // The sidebar folded to its rail: the machine, the logo and a status per card.
+  rail(t, project, cards) {
+    const unfold = () => run("layout.resize", { id: "sidebar", px: shared("sidebar.width") ?? 300 });
+    const cell = (id, tip, onClick) => h_flex().id(id).h(28).flex_none().items_center().justify_center().rounded(6).cursor_pointer()
+      .hover((s) => s.bg(t.hover)).tooltip(tip).on_click(onClick);
+    return v_flex().size_full().bg(t.chrome).px(4).pt(4).gap(3)
+      .child(cell("wc-machine", machineName(this.machine), unfold).child(svg(I(this.machine ? "server" : "monitor")).size(15).text_color(t.muted)))
+      .when(Boolean(project), (el) => el.child(cell("wc-project", project.name, unfold).child(this.avatar(t, project, 20))))
+      .children(cards.filter((c) => c.space).map((c) => cell(`wc-${c.space.id}`, c.branch ?? c.space.name, () => this.open(c))
+        .when(c.space.active, (el) => el.bg(t.selected))
+        .child(c.agents.length ? this.status(t, c.agents[0].status) : svg(I("branch")).size(12).text_color(t.dim))));
+  }
+
+  render(cx) {
+    const t = theme();
+    const all = spaces(), ps = panes(), listed = machines();
+    this.follow(all, ps);
+    this.findRepos(all.filter((s) => s.active || (s.machine ?? null) === this.machine).map((s) => whereOf(s, ps)), cx);
+
+    const { projects, pending } = projectsOf(all, ps, this.repos, this.machine);
+    this.findLogos(projects, cx);
+    // While git still answers, wait for the picked one rather than flash another.
+    const project = projects.find((p) => p.key === this.picked[this.machine ?? ""]) ?? (pending ? null : projects[0]) ?? null;
+    if (project) this.readTrees(project, cx);
+
+    const running = agents(), every = terminals();
+    const cards = project
+      ? cardsOf(project, this.trees[project.key]?.list ?? null, ps, this.repos).map((c) => ({ ...c, agents: c.space ? agentsOf(c.space, running, every) : [] }))
+      : [];
+    setAgentOrder(cards.flatMap((c) => c.agents.map((a) => a.address)));
+    if (narrow()) return this.rail(t, project, cards);
+
+    const state = listed.find((m) => (m.name ?? null) === this.machine)?.layout;
+    const loading = pending || state === "loading";
+    const offline = !loading && state !== "ready";
+    const elsewhere = all.some((s) => (s.machine ?? null) !== this.machine && s.status === "blocked");
+    const note = (text) => div().px(10).py(8).text_size(12).text_color(t.dim).child(text);
+    const body = this.picking === "machine"
+      ? this.machineList(t, all, listed)
+      : this.picking === "project"
+        ? this.projectList(t, projects, project)
+        : [
+            ...(offline ? [note(`${machineName(this.machine)} is offline.`)] : []),
+            ...cards.map((c) => this.card(t, project, c)),
+            ...(!project && !offline ? [loading ? note("Loading…") : this.action(t, "wc-new-space", "New space", () => this.newSpace())] : []),
+            ...(project?.repo && !offline ? [this.action(t, "wc-new-worktree", "New worktree", () =>
+              openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: { space: project.spaces[0].id, action: "new" } }))] : []),
+          ];
+    return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
+      .child(this.line(t, project, elsewhere, offline ? "Offline" : loading ? "Loading…" : "No projects"))
+      .child(v_flex().flex_1().min_h(0).px(8).pb(12).gap(this.picking ? 2 : 7).overflow_y_scrollbar().children(body));
+  }
+}
