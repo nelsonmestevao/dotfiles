@@ -15,9 +15,10 @@ have should work the same in both.
 """
 
 from docopt import docopt, DocoptExit
-from subprocess import CalledProcessError
+from subprocess import CalledProcessError, CompletedProcess
 
 import os
+import subprocess
 import sys
 
 
@@ -116,19 +117,31 @@ def step(title, argv, stop=False):
 # argv is the command and its arguments, as separate strings, such as
 # command_output("git", "branch", "--show-current").
 
+def run_quietly(*argv):
+    """Run argv and keep what it prints. Returns its returncode, stdout and stderr.
+
+    Not with xonsh's !(). There, xonsh and Python both wait for the command,
+    and when xonsh is first, Python takes any exit status for 0. That is rare,
+    but then a branch that is not merged looks merged, and gets deleted.
+    """
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, errors="replace")
+    except OSError as cannot_start:
+        return CompletedProcess(argv, 127, "", str(cannot_start))
+
 def try_output(*argv):
     """Run argv quietly. Returns (True when it worked, what it printed)."""
-    result = !(@(argv))
-    return result.returncode == 0, result.out.strip()
+    result = run_quietly(*argv)
+    return result.returncode == 0, result.stdout.strip()
 
 def command_output(*argv):
     """Run argv quietly and return what it printed. When it fails, show why and stop."""
-    result = !(@(argv))
+    result = run_quietly(*argv)
     if result.returncode != 0:
-        if errors := (result.errors or "").strip():
+        if errors := result.stderr.strip():
             print(errors, file=sys.stderr)
         error(f"{' '.join(argv)} failed")
-    return result.out.strip()
+    return result.stdout.strip()
 
 
 # --- git ---------------------------------------------------------------------
