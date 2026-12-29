@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { age, cardsOf, crew, doing, foldRows, lookCommand, moved, nextTo, ordered, parseLook, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
+import { age, cardsOf, crew, doing, foldRows, landOn, lookCommand, moved, nextTo, ordered, parseLook, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
 
 const space = (id, folder, more = {}) => ({ id, name: id, folder, machine: null, branch: null, status: null, tabs: [{ id: `${id}-tab` }], ...more });
 const repo = (top, main = "/code/app") => ({ repo: `${main}/.git`, name: "app", top });
@@ -186,4 +186,13 @@ test("what an agent is doing: its title, unless that says nothing", () => {
 test("ages", () => {
   const now = 1e12;
   assert.deepEqual([null, now - 5e3, now - 3 * 60e3, now - 5 * 3600e3, now - 72 * 3600e3].map((ms) => age(ms, now)), ["", "<1m", "3m", "5h", "3d"]);
+});
+
+test("picking a project shows the space you had there last, or its first", () => {
+  const cards = ["a", "b", null].map((id) => ({ space: id && { id } }));
+  assert.equal(landOn(cards, undefined, "x"), "a");
+  assert.equal(landOn(cards, "b", "x"), "b");
+  assert.equal(landOn(cards, "closed", "x"), "a");
+  assert.equal(landOn(cards, "a", "b"), null);
+  assert.equal(landOn([{ space: null }], undefined, "x"), null);
 });

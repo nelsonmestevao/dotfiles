@@ -141,6 +141,14 @@ export function nextTo(cards, path) {
   };
 }
 
+// The space to show when its project is picked: the one you had open there last,
+// or the first card's. Null when one of them is on screen, or none is open.
+export function landOn(cards, last, shown) {
+  const open = cards.filter((c) => c.space).map((c) => c.space.id);
+  if (open.includes(shown)) return null;
+  return open.includes(last) ? last : (open[0] ?? null);
+}
+
 // A space's agents: `lead`, the most urgent; `rows`, the lead's sub-agents, then
 // each other agent with its own, `depth` deep; `status`, the most urgent of all.
 // A sub-agent without a pane isn't in `listed` (agents()), so it comes from `all`

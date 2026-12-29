@@ -6,14 +6,15 @@
 // right-click for its menu. Worktrees no space is in come last, dimmed; a click
 // opens one. The trash on a hovered card opens the worktree-remove popup, and "New
 // worktree" below the cards the worktree-new one. The line follows the shown
-// space, however you got there. Drag a project in its list to move it; each
+// space, however you got there. Picking a project or a machine shows the space you
+// had open there last, or its first. Drag a project in its list to move it; each
 // machine keeps its own order. A card also says what its branch's pull request
 // waits for, and offers to clean up once it is merged.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, agents, terminals, focused, run, exec, theme, shared, setAgentOrder, openOverlay, window, layout, props } from "herdr";
-import { age, cardsOf, crew, doing, foldRows, lookCommand, moved, nextTo, ordered, parseLook, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
+import { age, cardsOf, crew, doing, foldRows, landOn, lookCommand, moved, nextTo, ordered, parseLook, parseWorktrees, projectsOf, urgent, whereOf } from "./model.js";
 import { logo } from "./pictures.js";
 import { mergedFor, parsePulls, pullOf, pullsCommand } from "./pulls.js";
 import { cardMenu, openNew, openRemove } from "./menu.js";
@@ -71,6 +72,8 @@ export default class WorktreeCards extends View {
     this.pressed = null; // the key of the project being dragged
     this.over = null; // and of the one it's over
     this.followed = null; // the shown space and its project, once followed
+    this.landing = false; // a project or machine was picked, and its space isn't shown yet
+    this.last = {}; // project key -> its space that was on screen last
     this.unfolded = new Set(); // cards showing every agent row
     this.hover = null; // the card under the pointer
     this.picking = null; // "machine" or "project": the list open under the line
@@ -187,8 +190,22 @@ export default class WorktreeCards extends View {
     const mark = JSON.stringify([s.id, projects[0].key]);
     if (this.followed === mark) return;
     this.followed = mark;
+    this.last[projects[0].key] = s.id;
+    this.landing = false;
     this.machine = machine;
     this.pick(machine, projects[0].key);
+  }
+
+  // Shows a space of what was picked, once it's known which. `ready`: the
+  // machine answers, so there is something to wait for or to show.
+  land(project, cards, ready, cx) {
+    if (!this.landing) return;
+    if (ready && !project) return;
+    // The first card is only known with git's list, which puts the main checkout first.
+    if (ready && project.repo && !this.last[project.key] && !this.trees[project.key]) return;
+    this.landing = false;
+    const id = ready ? landOn(cards, this.last[project.key], this.shown) : null;
+    if (id) cx.spawn(async () => run("space.select", { id }));
   }
 
   pick(machine, key) {
@@ -265,7 +282,10 @@ export default class WorktreeCards extends View {
   }
 
   machineList(t, all, listed) {
-    return listed.map((m) => this.option(t, `wc-m-${m.name ?? "local"}`, m.name === this.machine, () => (this.machine = m.name))
+    return listed.map((m) => this.option(t, `wc-m-${m.name ?? "local"}`, m.name === this.machine, () => {
+      this.machine = m.name;
+      this.landing = true;
+    })
       .child(svg(I(m.name ? "server" : "monitor")).size(15).flex_none().text_color(t.muted))
       .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(machineName(m.name)))
       .when(m.layout !== "ready", (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(m.layout === "loading" ? "loading" : "offline")))
@@ -291,7 +311,10 @@ export default class WorktreeCards extends View {
   projectList(t, projects, project) {
     const keys = projects.map((p) => p.key), from = keys.indexOf(this.pressed);
     return [
-      ...projects.map((p, i) => this.option(t, `wc-p-${p.key}`, p.key === project?.key, () => this.pick(this.machine, p.key)).relative()
+      ...projects.map((p, i) => this.option(t, `wc-p-${p.key}`, p.key === project?.key, () => {
+        this.pick(this.machine, p.key);
+        this.landing = true;
+      }).relative()
         .when(from === i && this.over !== p.key, (el) => el.opacity(0.5))
         .when(from >= 0 && from !== i && this.over === p.key, (el) => el.child(
           div().absolute().left(0).right(0).h(2).bg(t.accent).when(from < i, (line) => line.bottom(0)).when(from > i, (line) => line.top(0))))
@@ -469,11 +492,12 @@ export default class WorktreeCards extends View {
       : [];
     this.cards = cards;
     setAgentOrder(cards.flatMap((c) => [c.crew.lead, ...c.crew.rows].filter(Boolean).map((a) => a.address)));
-    if (narrow()) return this.rail(t, project, cards);
-
     const state = listed.find((m) => (m.name ?? null) === this.machine)?.layout;
     const loading = pending || state === "loading";
     const offline = !loading && state !== "ready";
+    this.land(project, cards, loading || (!offline && Boolean(project)), cx);
+    if (narrow()) return this.rail(t, project, cards);
+
     const elsewhere = all.some((s) => (s.machine ?? null) !== this.machine && s.status === "blocked");
     const note = (text) => div().px(10).py(8).text_size(12).text_color(t.dim).child(text);
     const body = this.picking === "machine"
