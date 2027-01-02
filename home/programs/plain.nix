@@ -3,14 +3,12 @@
 # turns it on. Give a program its own folder once it needs more than its
 # package, like a config file or a setting.
 #
-# There's no `platforms` here. nixpkgs refuses most packages that don't build
-# for the host's OS, but not all: gvfs and fuse evaluate on a Mac. Run
-# `bin/build home` there before you turn on a Linux tool.
+# There's no `platforms` here, so a program that only runs on one OS gets its
+# own folder too, like vlc.
 pkgs:
 with pkgs;
 {
   inherit
-    appimage-run
     autoconf
     automake
     bc
@@ -25,7 +23,6 @@ with pkgs;
     dconf2nix
     devcontainer
     dig
-    digikam
     discord
     dust
     eva
@@ -37,17 +34,14 @@ with pkgs;
     fop
     fuse
     gcc
-    gimp
     glab
     glow
     gnupg
     gping
     grex
-    gvfs
     httpie
     hyperfine
     imagemagick
-    impression
     inkscape
     jq
     k6
@@ -55,7 +49,6 @@ with pkgs;
     lazysql
     lftp
     libjxl
-    libreoffice
     libsecret
     localsend
     mpv
@@ -86,15 +79,12 @@ with pkgs;
     typora
     typst
     unzip
-    vivaldi
-    vlc
     watchman
     wget
     zeal
     zellij
     ;
 
-  inherit (kdePackages) kdenlive;
   inherit (llvmPackages_21) clang-tools;
   inherit (unstable) beeper;
 
@@ -106,6 +96,5 @@ with pkgs;
   rust = rustup;
   speedtest = ookla-speedtest;
   yq = yq-go;
-  zen = zen-browser; # about:config zen.view.experimental-no-window-controls
 }
 // import ./scripts.nix { inherit pkgs; }

@@ -6,6 +6,9 @@
   ...
 }:
 {
+  # GHC runs on a Mac, but libGL and libGLU below don't exist there.
+  platforms = [ "linux" ];
+
   options.openGL = lib.mkEnableOption "the OpenGL libraries in every session's LD_LIBRARY_PATH, for programs built with freeglut";
 
   home.packages = with pkgs; [

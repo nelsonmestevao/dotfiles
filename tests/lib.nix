@@ -717,7 +717,7 @@ let
     aPlainProgramIsAProgramToo = {
       expr = {
         on = lib.elem nixpkgs.legacyPackages.x86_64-linux.tokei plainHome.home.packages;
-        off = lib.elem nixpkgs.legacyPackages.x86_64-linux.gvfs plainHome.home.packages;
+        off = lib.elem nixpkgs.legacyPackages.x86_64-linux.dust plainHome.home.packages;
       };
       expected = {
         on = true;

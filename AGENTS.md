@@ -82,7 +82,8 @@ Mac) can't run there: ask me to run it and paste the output back.
   `isLinux`, from `pkgs.stdenv.hostPlatform`.
 - **Mark one-OS modules** with `platforms = [ "linux" ]` or `[ "darwin" ]`
   next to the config. Turning one on for the wrong OS then fails with a clear
-  message.
+  message. `plain.nix` can't say this, so a one-OS program gets a folder even
+  when it is only a package.
 - **An alias lives with its program**, as `home.shellAliases` in the module,
   so it only exists where the program is on. `home/programs/zsh/aliases.zsh`
   holds the ones that belong to no program. oh-my-zsh loads before a

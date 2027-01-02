@@ -80,7 +80,7 @@ the Herdr mods copy, gets it from `checkoutPath ./mods`.
 A program that is only a package needs no folder. It is one line in
 [`home/programs/plain.nix`](home/programs/plain.nix), and it gets the same
 `enable` option. Give it a folder once it needs more, like a config file or
-a setting:
+a setting, or when it only runs on one OS, so it can say so with `platforms`:
 
 ```nix
 # home/programs/plain.nix
