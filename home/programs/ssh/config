@@ -1,3 +1,5 @@
+Include ~/.colima/ssh_config
+
 AddKeysToAgent  yes
 Compression yes
 
