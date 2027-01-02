@@ -651,7 +651,7 @@ There are two kinds:
   `home/programs/` becomes an output named after its folder. The module
   installs it with `pkgs.callPackage ./package.nix { }`, so the output is the
   very package a home gets.
-- **A package that `config/overlays.nix` changes**, like the patched Herdr,
+- **A package that `config/overlays.nix` changes**, like `ffmpeg-full`,
   is listed by name in `lib/packages.nix`.
 
 A package says where it runs with `meta.platforms`, and a system only gets

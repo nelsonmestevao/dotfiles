@@ -28,7 +28,7 @@ let
   # package.nix to find, so they are named here: add one here when you patch
   # it there.
   overriddenPackages = {
-    inherit (pkgs) herdr-app;
+    inherit (pkgs) ffmpeg-full herdr-app;
   };
 
   runsHere = lib.meta.availableOn pkgs.stdenv.hostPlatform;
