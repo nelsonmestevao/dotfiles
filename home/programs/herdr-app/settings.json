@@ -1,7 +1,12 @@
 {
-  "zoom": 1.0,
+  "zoom": 1,
   "sounds": {
     "enabled": false
   },
-  "minimum_contrast": 1.0
+  "minimum_contrast": 1,
+  "layouts": {
+    "main": {
+      "pane_gaps": "4"
+    }
+  }
 }
