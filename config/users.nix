@@ -2,12 +2,6 @@
 #
 # Git uses the name here and the email in home/users/<username>.nix.
 {
-  "nelson.estevao" = {
-    name = "Nelson Estevão";
-    extraGroups = [
-      "docker"
-    ];
-  };
   nelson = {
     name = "Nelson Estevão";
     extraGroups = [
