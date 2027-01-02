@@ -31,6 +31,8 @@ class UpdateTests(unittest.TestCase):
         fakes = Path(self.temp.name) / 'fake'
         self.env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1', UNCHANGED='',
                         PATH=str(fakes) + os.pathsep + os.environ['PATH'],
+                        # Not my own Git config, which signs commits.
+                        GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1',
                         GIT_AUTHOR_NAME='Test', GIT_AUTHOR_EMAIL='test@example.com',
                         GIT_COMMITTER_NAME='Test', GIT_COMMITTER_EMAIL='test@example.com')
         for name in ('bin/update', 'scripts/common.xsh'):
