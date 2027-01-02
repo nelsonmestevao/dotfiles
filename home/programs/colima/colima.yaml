@@ -236,7 +236,7 @@ provision: null
 # Modify ~/.ssh/config automatically to include a SSH config for the virtual machine.
 # SSH config will still be generated in $COLIMA_HOME/ssh_config regardless.
 # Default: true
-sshConfig: true
+sshConfig: false
 
 # The port number for the SSH server for the virtual machine.
 # When set to 0, a random available port is used.

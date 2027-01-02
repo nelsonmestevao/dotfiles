@@ -13,9 +13,8 @@
   # distro needs `loginctl enable-linger` once.
   services.rex.enable = isLinux;
 
-  # Home Manager would add Rex's SSH guard through programs.ssh, but
-  # ~/.ssh/config is a linked file here. Off, so it doesn't warn. Without the
-  # guard, Rex's terminals keep using xterm-256color, which every server knows.
+  # Rex can add a guard to the SSH config, for servers that don't know its
+  # terminal. It is off: without the guard, Rex's terminals keep using xterm-256color, which every server knows.
   programs.rex.sshGuard = false;
 
   # The keys, for the app. Mac only for now: they use cmd. Rex reads the file

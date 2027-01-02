@@ -1,7 +1,6 @@
 {
   disableFor,
   enableFor,
-  pkgs,
   valueFor,
   ...
 }:
@@ -92,17 +91,6 @@
       temis = "~/.ssh/id_ed25519.pub";
       macbook = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA3+WLVbxwqoD6EUyAHVmTRwBZql5vqtpUU941Lt0HZu";
     };
-    # On the Mac, Bitwarden holds the key. ssh-keygen doesn't read IdentityAgent
-    # from the SSH config, so this tells it where Bitwarden's agent is. Setting
-    # SSH_AUTH_SOCK in zsh would miss the apps opened from the Dock.
-    signingProgram = valueFor {
-      macbook = toString (
-        pkgs.writeShellScript "bitwarden-ssh-sign" ''
-          export SSH_AUTH_SOCK="$HOME/.bitwarden-ssh-agent.sock"
-          exec ${pkgs.openssh}/bin/ssh-keygen "$@"
-        ''
-      );
-    };
   };
   dotfiles.programs.git-sim.enable = enableFor [ "framework" ];
   dotfiles.programs.gnupg.enable = disableFor [ "darwin" ];
@@ -175,7 +163,14 @@
 
   # Desktop Applications
   dotfiles.programs.beeper.enable = enableFor [ "framework" ];
-  dotfiles.programs.bitwarden.enable = enableFor [ "desktop" ];
+  dotfiles.programs.bitwarden = {
+    enable = enableFor [ "desktop" ];
+    sshAgent = true;
+    sshKey = valueFor {
+      framework = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEZF3I7T9D1q6KaWRayjs518HPYdLj2qsPLy95QcSTMS";
+      macbook = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA3+WLVbxwqoD6EUyAHVmTRwBZql5vqtpUU941Lt0HZu";
+    };
+  };
   dotfiles.programs.calibre.enable = enableFor [ "desktop" ] && disableFor [ "darwin" ];
   dotfiles.programs.chrome.enable = enableFor [ "desktop" ];
   dotfiles.programs.digikam.enable = false;

@@ -66,6 +66,8 @@
   # polkit only reads rules from the system, not from the home. Without this
   # the desktop app can't offer fingerprint unlock.
   environment.systemPackages = [ pkgs.bitwarden-desktop ];
+  # Bitwarden is the SSH agent. GNOME's would set SSH_AUTH_SOCK to its own.
+  services.gnome.gcr-ssh-agent.enable = false;
 
   # ── Packages & Virtualisation ────────────────────────────────────────
   dotfiles.modules.docker.enable = true;

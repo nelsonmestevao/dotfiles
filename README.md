@@ -581,6 +581,16 @@ dotfiles.programs.git.signingKey = valueFor {
 it isn't ssh-keygen (1Password's, for one). Set it the same way, per host.
 Leave both out and commits aren't signed.
 
+`dotfiles.programs.bitwarden.sshAgent` makes Bitwarden the SSH agent on Linux
+and on the Mac, for `ssh`, for other tools, and for signing commits. It sets
+`signingProgram` for you. In the desktop app, turn on "Enable SSH agent" once
+per machine; `bin/doctor` checks that it answers and has the signing key. Set
+`sshKey` to the machine's public key, so `ssh` offers that one first. An agent
+you forward over SSH still wins.
+
+The SSH hosts are in `home/programs/ssh/ssh.nix`. An edit there needs a
+rebuild.
+
 The git module also sets up shell shortcuts. `g-` goes to the repo root.
 `grbma` and `grbfma` rebase on the main branch of `origin` and `fork`,
 respectively. `grbdv` rebases on the development branch of `origin`. Each
