@@ -12,10 +12,18 @@ inputs:
 let
   # A flake's own package for this system, for a flake that has no overlay.
   fromFlake = prev: name: inputs.${name}.packages.${prev.stdenv.hostPlatform.system}.default;
+
+  # Leaves out Whisper, ffmpeg's speech-to-text filter. It brings in
+  # whisper-cpp and llama-cpp, which I don't use, and llama-cpp's tests fail on
+  # the Mac. This is a choice, not a fix to wait for, so it has no expiry.
+  ffmpegWithoutWhisper = _final: prev: {
+    ffmpeg-full = prev.ffmpeg-full.override { withWhisper = false; };
+  };
 in
 [
   # `pkgs.expiry`: the helpers that make an override say when it can go.
   (_final: prev: { expiry = import ../lib/expiry.nix prev.lib; })
+  ffmpegWithoutWhisper
   inputs.claude-code.overlays.default
   inputs.codex-cli-nix.overlays.default
   inputs.herdr-app-nix.overlays.default
@@ -66,6 +74,8 @@ in
     unstable = import inputs.nixpkgs-unstable {
       system = prev.stdenv.hostPlatform.system;
       config.allowUnfree = true;
+      # git-sim uses unstable's ffmpeg-full.
+      overlays = [ ffmpegWithoutWhisper ];
     };
   })
 ]
