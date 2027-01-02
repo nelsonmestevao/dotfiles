@@ -22,8 +22,11 @@ RCLONE = '''#!/bin/sh
 for remote in $REMOTES; do echo "$remote:"; done
 '''
 
-# An SSH agent that holds no key.
+# An SSH agent that holds no key, except for the keys a test gives Bitwarden's.
 SSH_ADD = '''#!/bin/sh
+case "$SSH_AUTH_SOCK" in
+  "$HOME/.bitwarden-ssh-agent.sock") [ -n "$BITWARDEN_KEYS" ] && echo "$BITWARDEN_KEYS" && exit 0 ;;
+esac
 echo "The agent has no identities." >&2
 exit 1
 '''
@@ -166,6 +169,26 @@ class DoctorTests(unittest.TestCase):
         result = self.doctor()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f'{program} signs your commits', result.stdout)
+
+    def test_bitwarden_must_hold_the_signing_key(self):
+        program = self.dir / 'abc-bitwarden-ssh-sign'
+        program.write_text('#!/bin/sh\n')
+        self.git_config(f'[user]\n\tsigningkey = {KEY}\n[gpg "ssh"]\n\tprogram = {program}\n')
+        result = self.doctor()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('does not answer or has no keys', result.stdout)
+        self.assertIn('Enable SSH agent', result.stdout)
+
+        self.env['BITWARDEN_KEYS'] = 'ssh-ed25519 AAAAother other'
+        result = self.doctor()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('Bitwarden does not have the key', result.stdout)
+
+        self.env['BITWARDEN_KEYS'] += f'\n{KEY} me@host'
+        result = self.doctor()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('Bitwarden has the key that signs your commits', result.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

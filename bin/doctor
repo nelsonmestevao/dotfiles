@@ -105,6 +105,25 @@ def keys_on_this_machine():
     return {tuple(line.split()[:2]) for line in lines if len(line.split()) >= 2}
 
 
+def check_bitwarden(key):
+    """Bitwarden signs, so its agent must answer and hold the key. The app's
+    setting can't be turned on from Nix."""
+    socket = os.path.expanduser('~/.bitwarden-ssh-agent.sock')
+    with ${...}.swap(SSH_AUTH_SOCK=socket):
+        agent = !(ssh-add -L)
+    if agent.returncode != 0:
+        return missing("Bitwarden's SSH agent, which signs your commits, does not answer or has no keys.",
+                       'Open Bitwarden, unlock it, and turn on "Enable SSH agent" in its settings.')
+    path = os.path.expanduser(key)
+    if os.path.isfile(path):
+        with open(path) as file:
+            key = file.read()
+    if key.split()[:2] in [line.split()[:2] for line in agent.out.splitlines()]:
+        return found("Bitwarden has the key that signs your commits")
+    return missing("Bitwarden does not have the key that signs your commits.",
+                   f"Add the key to your vault. {SIGNING_KEY_HINT}")
+
+
 def check_signing():
     """git signs commits with an SSH key. The user file gives the key as a
     path or as the public key itself, and sometimes a program that signs with
@@ -114,6 +133,8 @@ def check_signing():
     if not key:
         return []
     if program:
+        if os.path.basename(program).endswith('bitwarden-ssh-sign'):
+            return [check_bitwarden(key)]
         if shutil.which(program) or os.path.exists(program):
             return [found(f"{program} signs your commits")]
         return [missing(f"{program}, which signs your commits, is not installed.",
