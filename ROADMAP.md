@@ -106,8 +106,6 @@ Left out on 2026-11-20:
 - **Homebrew upgrades on a switch:** `autoUpdate` and `upgrade` are on in
   [the Homebrew module](system/modules/darwin/homebrew/homebrew.nix), so the
   same commit gives a different Mac on different days.
-- **A binary cache filled by CI:** herdr-app is patched here and compiles for
-  about 35 minutes, in CI and again on framework.
 - **Switching temis from the laptop**, and a temis that upgrades itself.
 - **Saying what temis runs:** Docker is on, and no file lists its containers.
 - **Secure Boot and a TPM unlock on framework** (lanzaboote).

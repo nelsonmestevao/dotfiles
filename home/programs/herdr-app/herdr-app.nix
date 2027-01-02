@@ -40,9 +40,9 @@ let
       '';
 in
 {
-  # On macOS, Herdr.app installs and updates itself (herdr-app, hc and
-  # herdr-core in ~/.local/bin), so Nix only links the config there.
-  home.packages = lib.optional (!isDarwin) pkgs.herdr-app;
+  # nixpkgs calls the app herdr-desktop. Unstable, because Herdr releases
+  # often. It is built from source, so it doesn't update itself.
+  home.packages = [ pkgs.unstable.herdr-desktop ];
 
   # Herdr writes through these links (settings, zoom, theme picks), but it
   # doesn't see edits made through them while running. After changing a file

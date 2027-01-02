@@ -17,8 +17,8 @@
   home.username = username;
   home.homeDirectory = if isDarwin then "/Users/${username}" else "/home/${username}";
 
-  # Where tools install commands for the user: stack and cabal, Herdr.app on a
-  # Mac (herdr-core and hc), pipx. Every home needs it, not just one program.
+  # Where tools install commands for the user: stack and cabal, pipx.
+  # Every home needs it, not just one program.
   home.sessionPath = [ "$HOME/.local/bin" ];
 
   # On another distro (a Linux host with no `platform`), help its desktop find

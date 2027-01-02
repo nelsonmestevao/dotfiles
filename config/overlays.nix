@@ -26,40 +26,10 @@ in
   ffmpegWithoutWhisper
   inputs.claude-code.overlays.default
   inputs.codex-cli-nix.overlays.default
-  inputs.herdr-app-nix.overlays.default
   # The orca flake's overlay names its app `orca`, which would replace GNOME's
   # screen reader of the same name (NixOS installs it with GNOME). Take the
   # app from that overlay but expose it as `orca-app` instead.
   (final: prev: { orca-app = (inputs.orca.overlays.default final prev).orca; })
-  (final: prev: {
-    # Herdr rings the tab's focused pane even while a side panel mod (notes,
-    # files, graph) or a dialog has the keyboard. The patch drops the ring then.
-    # Fixed in herdr-app's commit 558cf56 (herdrdev/herdr-app#362), after
-    # 0.1.12. A build between releases may already have it, so this warns on
-    # any new version: that is when someone has to look.
-    #
-    # Since nixos-26.11, the Rust build hook sets ZSTD_SYS_USE_PKG_CONFIG, so
-    # the zstd-sys crate links the system libzstd instead of its own copy.
-    # herdr-app-nix doesn't list zstd yet, so the build can't find it.
-    herdr-app =
-      let
-        upstreamHasZstd = builtins.any (p: prev.lib.getName p == "zstd") (
-          prev.herdr-app.buildInputs or [ ]
-        );
-      in
-      final.expiry.expiresWhen upstreamHasZstd
-        "herdr-app-nix now lists zstd. Drop zstd from herdr-app's buildInputs in config/overlays.nix."
-        (
-          final.expiry.expiresWhen (prev.herdr-app.version != "0.1.11")
-            "herdr-app is now ${prev.herdr-app.version}. If it has upstream commit 558cf56, drop its patch in config/overlays.nix."
-            (
-              prev.herdr-app.overrideAttrs (old: {
-                patches = (old.patches or [ ]) ++ [ ../home/programs/herdr-app/focus-ring-follows-keyboard.patch ];
-                buildInputs = (old.buildInputs or [ ]) ++ [ final.zstd ];
-              })
-            )
-        );
-  })
   # Packages taken straight from a flake that has no overlay of its own.
   (_final: prev: {
     zen-browser = fromFlake prev "zen-browser";
