@@ -65,7 +65,7 @@ hosts today:
 | `framework`             | NixOS             | `desktop` | `x86_64-linux`   | GNOME desktop with my full set of apps    |
 | `temis`                 | NixOS             | `server`  | `x86_64-linux`   | No desktop: SSH, Tailscale, and Docker    |
 | `thinkpad`              | Home Manager only | —         | `x86_64-linux`   | Another Linux distro; only my home config |
-| `Remote-Nelson-Estevao` | nix-darwin        | `desktop` | `aarch64-darwin` | A Mac managed by [Workbrew] (MDM)         |
+| `macbook`               | nix-darwin        | `desktop` | `aarch64-darwin` | My Mac, with its GUI apps from Homebrew   |
 
 ### How modules work
 
@@ -383,7 +383,7 @@ To do it by hand:
      set a boot loader (for example `boot.loader.systemd-boot.enable = true;`)
      in the host file. No module sets one, so the build fails without it.
    - **nix-darwin:** `system/hosts/<hostname>.nix` (see
-     `Remote-Nelson-Estevao.nix`).
+     `macbook.nix`).
    - **Home Manager only:** nothing.
 4. **Pick your programs** by setting `dotfiles.programs.<name>.enable = true` in
    your user file.
@@ -471,8 +471,7 @@ and leave the `result` links and direnv dev shells in your projects alone.
 `bin/autoclean --dry-run` lists what it would delete first. A Home
 Manager–only Linux machine and the Mac clean their own home once a month too,
 by the same rule. The Mac's system generations belong to root, and nothing
-deletes those on its own (Determinate Nix only removes what no generation
-uses), so run `bin/autoclean` there now and then.
+deletes those on its own, so run `bin/autoclean` there now and then.
 
 ### Backups
 
@@ -614,7 +613,7 @@ Then the entries must fit together, and every broken rule is listed at once:
   `platform`, `system/hosts/<hostname>.nix` (plus `hardware.nix` on NixOS).
 
 ```
-error: config/hosts.nix: thinkpad.users has "nelsno", which is not in config/users.nix (known: nelson, nelson.estevao)
+error: config/hosts.nix: thinkpad.users has "nelsno", which is not in config/users.nix (known: nelson)
 ```
 
 A role can be any word, so a misspelled role still passes.
@@ -848,9 +847,9 @@ To move to a new NixOS release, bump `26.11` in `flake.nix`. Then run
 macOS hosts are built with [nix-darwin] and behave a little differently from
 NixOS:
 
-- **Nix is managed by [Determinate Nix]**, so nix-darwin's own Nix management is
-  turned off (`nix.enable = false`) to avoid conflicts — Determinate owns
-  flakes, `nix-command`, and garbage collection.
+- **nix-darwin manages Nix**, the daemon and `/etc/nix/nix.conf` included.
+  Install Nix once with the [official installer]. Flakes are off until the
+  first switch, which turns them on (`system/darwin.nix`).
 - **Homebrew is driven declaratively** through the
   `dotfiles.modules.homebrew.enable` module, which reconciles casks/formulae via
   `brew bundle` on activation. A switch removes any Homebrew formula the module
@@ -862,20 +861,11 @@ NixOS:
 
 ### Using the Homebrew module on your own Mac
 
-My Mac is managed by [Workbrew] (MDM), and the Homebrew module is set up for
-that. On a normal Mac, change these in
-`system/modules/darwin/homebrew/homebrew.nix`:
-
-- **`prefix = "/opt/workbrew";`** — delete this line. nix-darwin then uses the
-  normal Homebrew prefix (`/opt/homebrew` on Apple Silicon).
-- **The `fpath` line at the bottom** — delete it too. It hides folders that
-  Workbrew owns from zsh. Without Workbrew, it only hides Homebrew's own zsh
-  completions.
-- **`taps`, `brews`, and `casks`** — these are my apps. Swap in your own.
+The `taps`, `brews`, and `casks` in
+`system/modules/darwin/homebrew/homebrew.nix` are my apps. Swap in your own.
 
 [nix-darwin]: https://github.com/nix-darwin/nix-darwin
-[Determinate Nix]: https://docs.determinate.systems/
-[Workbrew]: https://www.workbrew.com/
+[official installer]: https://nixos.org/download/
 
 ## 📄 License
 

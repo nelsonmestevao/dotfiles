@@ -10,14 +10,12 @@
   ];
 
   # ── Nix ─────────────────────────────────────────────────────────────────
-  # This machine runs Determinate Nix, which uses its own daemon to manage the
-  # Nix installation and conflicts with nix-darwin's native management. Turning
-  # nix-darwin's management off is required to coexist with Determinate.
-  #
-  # Consequence: nix-darwin's `nix.*` options (nix.settings, nix.gc, Linux
-  # builder, …) become unavailable — Determinate owns them. Flakes and
-  # nix-command are enabled by Determinate out of the box, and it handles GC.
-  nix.enable = false;
+  # nix-darwin manages Nix itself: the daemon and /etc/nix/nix.conf. So a Nix
+  # setting goes here, not in that file, which a switch replaces.
+  nix.settings.experimental-features = [
+    "nix-command"
+    "flakes"
+  ];
 
   # ── Users ───────────────────────────────────────────────────────────────
   # Homebrew activation and user-scoped defaults run as the primary user.
@@ -31,8 +29,8 @@
 
   # Leave completion setup (compinit) out of /etc/zshrc. oh-my-zsh does it
   # anyway from ~/.zshrc. Run from /etc/zshrc, it would also ask a question on
-  # every shell start, because Workbrew's completion folders are
-  # group-writable (see the Homebrew module, which takes them out).
+  # every shell start, when a completion folder is group-writable,
+  # as Homebrew's can be.
   programs.zsh.enableGlobalCompInit = false;
 
   # ── macOS defaults ────────────────────────────────────────────────────

@@ -9,7 +9,7 @@
   dotfiles.profiles.desktop = enableFor [ "desktop" ];
 
   # Desktop Environment
-  dotfiles.programs.gnome.enable = enableFor [ "desktop" ];
+  dotfiles.programs.gnome.enable = enableFor [ "desktop" ] && disableFor [ "darwin" ];
   dotfiles.programs.gnome.extensions = {
     accent-directories.enable = true;
     auto-move-windows.enable = true;
@@ -37,19 +37,20 @@
   dotfiles.programs.zsh.showHost = enableFor [ "server" ];
 
   # Desktop Launchers & App Switchers
-  dotfiles.programs.vicinae.enable = enableFor [ "desktop" ];
+  dotfiles.programs.vicinae.enable = enableFor [ "desktop" ] && disableFor [ "darwin" ];
 
   # Terminals
+  dotfiles.programs.ghostty.enable = enableFor [ "desktop" ] && disableFor [ "darwin" ];
   dotfiles.programs.wezterm.enable = false;
 
   # Editors & IDEs
-  dotfiles.programs.jetbrains.enable = enableFor [ "desktop" ];
-  dotfiles.programs.tableplus.enable = enableFor [ "desktop" ];
+  dotfiles.programs.jetbrains.enable = enableFor [ "desktop" ] && disableFor [ "darwin" ];
+  dotfiles.programs.tableplus.enable = enableFor [ "desktop" ] && disableFor [ "darwin" ];
 
   # Programming Languages
   dotfiles.programs.flutter.enable = disableFor [ "server" ];
   dotfiles.programs.golang.enable = true;
-  dotfiles.programs.haskell.enable = true;
+  dotfiles.programs.haskell.enable = disableFor [ "darwin" ];
   # Nix's OpenGL libraries for every program, for the ones built with
   # freeglut. Not on the server, nor on thinkpad's other distro.
   dotfiles.programs.haskell.openGL = enableFor [ "desktop" ];
@@ -91,7 +92,7 @@
     };
   };
   dotfiles.programs.git-sim.enable = enableFor [ "framework" ];
-  dotfiles.programs.gnupg.enable = true;
+  dotfiles.programs.gnupg.enable = disableFor [ "darwin" ];
   dotfiles.programs.herd.enable = enableFor [
     "desktop"
     "server"
@@ -108,7 +109,7 @@
   dotfiles.programs.ngrok.enable = true;
   dotfiles.programs.nix-search-tv.enable = true;
   dotfiles.programs.opencode.enable = false;
-  dotfiles.programs.orca.enable = enableFor [ "desktop" ];
+  dotfiles.programs.orca.enable = enableFor [ "desktop" ] && disableFor [ "darwin" ];
   dotfiles.programs.podman.enable = false;
   dotfiles.programs.rclone.enable = true;
   dotfiles.programs.restic.enable = true;
@@ -143,39 +144,53 @@
   dotfiles.programs.typst.enable = disableFor [ "server" ];
 
   # Linux Desktop Support
-  dotfiles.programs.appimage-run.enable = disableFor [ "server" ];
+  dotfiles.programs.appimage-run.enable = disableFor [
+    "server"
+    "darwin"
+  ];
   dotfiles.programs.dconf2nix.enable = disableFor [ "server" ];
-  dotfiles.programs.fuse.enable = disableFor [ "server" ];
-  dotfiles.programs.gvfs.enable = disableFor [ "server" ];
+  dotfiles.programs.fuse.enable = disableFor [
+    "server"
+    "darwin"
+  ];
+  dotfiles.programs.gvfs.enable = disableFor [
+    "server"
+    "darwin"
+  ];
   dotfiles.programs.libsecret.enable = disableFor [ "server" ];
 
   # Desktop Applications
-  dotfiles.programs.beeper.enable = enableFor [ "desktop" ];
+  dotfiles.programs.beeper.enable = enableFor [ "framework" ];
   dotfiles.programs.bitwarden.enable = enableFor [ "desktop" ];
-  dotfiles.programs.calibre.enable = enableFor [ "desktop" ];
+  dotfiles.programs.calibre.enable = enableFor [ "desktop" ] && disableFor [ "darwin" ];
   dotfiles.programs.chrome.enable = enableFor [ "desktop" ];
   dotfiles.programs.digikam.enable = false;
-  dotfiles.programs.discord.enable = enableFor [ "framework" ];
+  dotfiles.programs.discord.enable = enableFor [ "desktop" ];
   dotfiles.programs.espanso.enable = false;
-  dotfiles.programs.gimp.enable = enableFor [ "desktop" ];
-  dotfiles.programs.impression.enable = disableFor [ "server" ];
+  dotfiles.programs.gimp.enable = enableFor [ "desktop" ] && disableFor [ "darwin" ];
+  dotfiles.programs.impression.enable = disableFor [
+    "server"
+    "darwin"
+  ];
   dotfiles.programs.inkscape.enable = enableFor [ "desktop" ];
   dotfiles.programs.kdenlive.enable = enableFor [ "framework" ];
-  dotfiles.programs.libreoffice.enable = enableFor [ "desktop" ];
+  dotfiles.programs.libreoffice.enable = enableFor [ "desktop" ] && disableFor [ "darwin" ];
   dotfiles.programs.localsend.enable = enableFor [ "desktop" ];
   dotfiles.programs.mpv.enable = disableFor [ "server" ];
   dotfiles.programs.obs.enable = enableFor [ "framework" ];
   dotfiles.programs.obsidian.enable = enableFor [ "desktop" ];
-  dotfiles.programs.pdfmixtool.enable = enableFor [ "desktop" ];
+  dotfiles.programs.pdfmixtool.enable = enableFor [ "desktop" ] && disableFor [ "darwin" ];
   dotfiles.programs.pinta.enable = false;
   dotfiles.programs.shotcut.enable = false;
   dotfiles.programs.slack.enable = enableFor [ "desktop" ];
-  dotfiles.programs.spotify.enable = enableFor [ "desktop" ];
+  # The Mac gets it from Homebrew: nixpkgs downloads the Mac app from the
+  # Internet Archive, which often refuses.
+  dotfiles.programs.spotify.enable = enableFor [ "desktop" ] && disableFor [ "darwin" ];
   dotfiles.programs.thunderbird.enable = enableFor [ "desktop" ];
   dotfiles.programs.typora.enable = enableFor [ "desktop" ];
-  dotfiles.programs.vivaldi.enable = enableFor [ "desktop" ];
+  dotfiles.programs.vivaldi.enable = enableFor [ "desktop" ] && disableFor [ "darwin" ];
   dotfiles.programs.vlc.enable = false;
   dotfiles.programs.wine.enable = false;
   dotfiles.programs.zeal.enable = false;
-  dotfiles.programs.zen.enable = enableFor [ "desktop" ];
+  dotfiles.programs.zen.enable = enableFor [ "desktop" ] && disableFor [ "darwin" ];
 }

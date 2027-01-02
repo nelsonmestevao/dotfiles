@@ -109,7 +109,6 @@ Left out on 2026-11-20:
 - **Switching temis from the laptop**, and a temis that upgrades itself.
 - **Saying what temis runs:** Docker is on, and no file lists its containers.
 - **Secure Boot and a TPM unlock on framework** (lanzaboote).
-- **More of the Mac in the repo:** Touch ID for `sudo`, the keyboard.
 - **Default apps on GNOME** (`xdg.mimeApps`).
 - **Listing the Flatpak apps** (nix-flatpak).
 - **A dev shell that starts with a mistake in the data:** since #93, a typo in
@@ -157,7 +156,7 @@ Things well-known configs do that don't fit here:
   what must be made by hand.
 - **Starship:** Powerlevel10k is still maintained, and the prompt has its own
   mise segment now.
-- **Another Nix** (Lix, Determinate Nix on the NixOS hosts) or faster
+- **Another Nix** (Lix, Determinate Nix) or faster
   evaluation (nix-eval-jobs): evaluating every config takes under a minute.
 - **Installing from afar** (nixos-anywhere, nixos-facter): the disk layouts
   are kept apart from the configs on purpose.

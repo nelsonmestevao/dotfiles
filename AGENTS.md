@@ -50,7 +50,7 @@ to work here safely.
 | `framework`             | NixOS        | `x86_64-linux`   |
 | `temis`                 | NixOS        | `x86_64-linux`   |
 | `thinkpad`              | Home Manager | `x86_64-linux`   |
-| `Remote-Nelson-Estevao` | nix-darwin   | `aarch64-darwin` |
+| `macbook`               | nix-darwin   | `aarch64-darwin` |
 
 An agent may run on any of these machines, so run `hostname -s` first. A command
 that only works on another OS (a Mac build on Linux, `nixos-rebuild` on the

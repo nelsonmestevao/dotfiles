@@ -36,11 +36,11 @@
     users = [ "nelson" ];
     stateVersion = "25.11";
   };
-  "Remote-Nelson-Estevao" = {
+  "macbook" = {
     system = "aarch64-darwin";
     platform = "darwin";
     roles = [ "desktop" ];
-    users = [ "nelson.estevao" ];
+    users = [ "nelson" ];
     stateVersion = "25.11";
     darwinStateVersion = 6;
   };
