@@ -3,8 +3,10 @@ Include ~/.colima/ssh_config
 AddKeysToAgent  yes
 Compression yes
 
-# Host *
-#     IdentityAgent "~/.bitwarden-ssh-agent.sock"
+# Bitwarden's SSH agent, only on a machine where it runs. Elsewhere, like on
+# temis, ssh keeps the agent it has, a forwarded one too.
+Match exec "test -S ~/.bitwarden-ssh-agent.sock"
+    IdentityAgent "~/.bitwarden-ssh-agent.sock"
 
 Host aur.archlinux.org
   User aur
