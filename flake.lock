@@ -100,26 +100,6 @@
         "type": "github"
       }
     },
-    "herdr-app-nix": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1793561475,
-        "narHash": "sha256-+LzdStjvmomo0ZSosWQwcqhgSvFMh6Cu0F1nSMvYncI=",
-        "owner": "TamagoMasgend",
-        "repo": "herdr-app-nix",
-        "rev": "113907d6476a82c41349ae86a88408e890e72840",
-        "type": "github"
-      },
-      "original": {
-        "owner": "TamagoMasgend",
-        "repo": "herdr-app-nix",
-        "type": "github"
-      }
-    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -326,7 +306,6 @@
         "claude-code": "claude-code",
         "codex-cli-nix": "codex-cli-nix",
         "crit": "crit",
-        "herdr-app-nix": "herdr-app-nix",
         "home-manager": "home-manager",
         "nix-darwin": "nix-darwin",
         "nix-index-database": "nix-index-database",

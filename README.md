@@ -673,9 +673,8 @@ evaluation warning: dotfiles: git-sim 0.4.0 is out. Delete home/programs/git-sim
 ```
 
 `expiresWhen` takes any condition, for a change with no version to wait for.
-The Herdr patch warns on any new Herdr version, because a snapshot between
-releases may already have the fix. weasyprint's test override on the Mac has
-no such check: it skips every test, so nothing can tell when it may go.
+weasyprint's test override on the Mac has no such check: it skips every test,
+so nothing can tell when it may go.
 
 **To bump a package**, run `nix-update` from the dev shell. It edits the
 version and the hash in place:
@@ -684,7 +683,6 @@ version and the hash in place:
 | ------- | ------- | ------------- |
 | git-sim | `nix-update --flake git-sim` | The skia-python wheels and git-dummy are pinned inside the file. |
 | projectionist | `nix-update --flake projectionist --version=branch=globs-ordering-global-config --src-only` | Regenerate `Cargo.lock` with `cargo generate-lockfile` in a checkout of the new commit. |
-| herdr-app | It comes from a flake input, so `bin/update` moves it. | |
 | Material icons (Herdr's file tree) | Edit the version and `hash` in `home/programs/herdr-app/herdr-app.nix`. | Make `icons.js` again for the new version, in the `filetree` mod. |
 
 Then run `bin/check --eval` and `nix build .#<name>`.
@@ -826,8 +824,7 @@ from crit, herd and herd-clean from herd, and the writing, scripting and depende
 upgrade skills from claude. `/herd-clean` runs `herd --clean` on every machine:
 it removes merged branches with their worktrees and terminals, and ends agents
 whose folder is gone and helpers that were done more than a day ago.
-`~/.claude/skills` is a link to that folder, so Claude sees the same skills. On
-the Mac, Herdr.app installs `hc` and Home Manager links its skill.
+`~/.claude/skills` is a link to that folder, so Claude sees the same skills.
 `~/.codex/AGENTS.md` links to [`AGENTS.md`](home/programs/codex/AGENTS.md), the
 personal rule on agent credits and session links. `~/.codex/config.toml` links
 to [`config.toml`](home/programs/codex/config.toml) in this repo, which turns on

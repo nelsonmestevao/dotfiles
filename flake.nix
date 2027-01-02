@@ -29,11 +29,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    herdr-app-nix = {
-      url = "github:TamagoMasgend/herdr-app-nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     orca = {
       url = "github:stslex/orca-nix";
       inputs.nixpkgs.follows = "nixpkgs";
