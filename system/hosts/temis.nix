@@ -6,6 +6,8 @@
 {
   # ── System ───────────────────────────────────────────────────────────
   dotfiles.modules.locale.enable = true;
+  # Keeps the user's services running after logout, for the Rex server.
+  users.users.nelson.linger = true;
 
   # ── Boot ─────────────────────────────────────────────────────────────
   boot.loader.grub.enable = true;

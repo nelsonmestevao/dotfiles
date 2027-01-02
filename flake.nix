@@ -43,6 +43,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # The released binary, not a build from source.
+    rex = {
+      url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # A ready-made index of which package has which command, rebuilt upstream
     # every week, so no machine has to index nixpkgs itself.
     nix-index-database = {

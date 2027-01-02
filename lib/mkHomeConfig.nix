@@ -71,6 +71,7 @@ inputs.home-manager.lib.homeManagerConfiguration {
     # options must exist, or a user file that sets one fails on a Mac.
     inputs.vicinae.homeManagerModules.default
     inputs.nix-index-database.homeModules.nix-index
+    inputs.rex.homeManagerModules.default
   ]
   ++ importModules mkHomeModule "home/programs"
   ++ plainPrograms

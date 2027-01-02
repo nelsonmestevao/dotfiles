@@ -126,6 +126,7 @@
   dotfiles.programs.podman.enable = false;
   dotfiles.programs.rclone.enable = true;
   dotfiles.programs.restic.enable = true;
+  dotfiles.programs.rex.enable = true;
   dotfiles.programs.silicon.enable = true;
   dotfiles.programs.sqlite.enable = true;
   dotfiles.programs.ssh.enable = true;

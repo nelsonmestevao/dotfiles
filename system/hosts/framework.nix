@@ -8,6 +8,8 @@
   services.fwupd.enable = true;
   dotfiles.modules.fingerprint.enable = true;
   dotfiles.modules.locale.enable = true;
+  # Keeps the user's services running after logout, for the Rex server.
+  users.users.nelson.linger = true;
   dotfiles.modules.printing.enable = true;
   dotfiles.modules.swap.enable = true;
 
