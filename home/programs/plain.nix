@@ -16,7 +16,6 @@ with pkgs;
     cached-nix-shell
     calibre
     cloudflared
-    colima
     cpufetch
     ctop
     curl
